@@ -6,7 +6,7 @@ export interface MarkerData {
   id: string;
   lat: number;
   lng: number;
-  type: "offender" | "neighbor" | "activity" | "user" | "home" | "essential" | "news";
+  type: "offender" | "neighbor" | "activity" | "user" | "home" | "essential" | "news" | "report-pin";
   label: string;
   color?: string;
   emoji?: string;
@@ -114,6 +114,38 @@ function buildMarkerEl(m: MarkerData): HTMLDivElement {
         @keyframes newsPulse {
           0%,100% { box-shadow:0 0 12px rgba(239,68,68,0.6),0 2px 6px rgba(0,0,0,0.5); }
           50% { box-shadow:0 0 22px rgba(239,68,68,1),0 2px 6px rgba(0,0,0,0.5); }
+        }
+      </style>
+    `;
+  } else if (m.type === "report-pin") {
+    el.innerHTML = `
+      <div style="display:flex;flex-direction:column;align-items:center;">
+        <div style="
+          background:rgba(0,0,0,0.92);color:#f97316;font-size:10px;font-weight:700;
+          letter-spacing:0.06em;padding:3px 8px;border-radius:4px;border:1px solid #f9731660;
+          white-space:nowrap;backdrop-filter:blur(4px);margin-bottom:4px;
+        ">📍 ${m.label}</div>
+        <div style="position:relative;width:40px;height:40px;display:flex;align-items:center;justify-content:center;">
+          <div style="
+            position:absolute;inset:0;border:2px solid #f9731660;border-radius:50%;
+            animation:reportRipple 1.4s ease-out infinite;
+          "></div>
+          <div style="
+            position:absolute;inset:6px;border:2px solid #f9731690;border-radius:50%;
+            animation:reportRipple 1.4s ease-out 0.4s infinite;
+          "></div>
+          <div style="
+            width:20px;height:20px;background:#f97316;border-radius:50%;
+            box-shadow:0 0 16px rgba(249,115,22,0.9),0 2px 8px rgba(0,0,0,0.6);
+            border:2px solid rgba(255,255,255,0.5);
+          "></div>
+        </div>
+        <div style="width:2px;height:10px;background:linear-gradient(#f97316,transparent);"></div>
+      </div>
+      <style>
+        @keyframes reportRipple {
+          0% { transform:scale(1); opacity:0.8; }
+          100% { transform:scale(1.8); opacity:0; }
         }
       </style>
     `;

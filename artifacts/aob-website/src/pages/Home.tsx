@@ -57,6 +57,7 @@ export default function Home() {
   const [overlayMarkers, setOverlayMarkers] = useState<MarkerData[]>([]);
   const [overlayRoutes, setOverlayRoutes] = useState<RouteData[]>([]);
   const [crosshairMode, setCrosshairMode] = useState(false);
+  const [reportPin, setReportPin] = useState<{ lat: number; lng: number } | null>(null);
   const mapClickHandlerRef = useRef<((lat: number, lng: number) => void) | null>(null);
 
   const handleMapOverlay = useCallback((markers: MarkerData[], routes: RouteData[]) => {
@@ -67,9 +68,11 @@ export default function Home() {
   const handleCrosshairMode = useCallback((active: boolean, handler?: (lat: number, lng: number) => void) => {
     setCrosshairMode(active);
     mapClickHandlerRef.current = handler ?? null;
+    if (active) setReportPin(null); // clear old pin when starting fresh
   }, []);
 
   const stableMapClick = useCallback((lat: number, lng: number) => {
+    setReportPin({ lat, lng }); // immediately highlight the clicked point
     mapClickHandlerRef.current?.(lat, lng);
   }, []);
 
@@ -113,6 +116,13 @@ export default function Home() {
                 label: profile.zip || "Your Home",
               }] : []),
               ...overlayMarkers,
+              ...(reportPin ? [{
+                id: "report-pin",
+                lat: reportPin.lat,
+                lng: reportPin.lng,
+                type: "report-pin" as const,
+                label: "Danger Report",
+              }] : []),
             ]}
             routes={overlayRoutes}
             animate={true}
@@ -171,6 +181,7 @@ export default function Home() {
             onBack={() => {
               handleMapOverlay([], []);
               handleCrosshairMode(false);
+              setReportPin(null);
               setView("dashboard");
             }}
             userLocation={location}
