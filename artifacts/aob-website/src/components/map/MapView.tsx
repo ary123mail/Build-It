@@ -6,10 +6,11 @@ export interface MarkerData {
   id: string;
   lat: number;
   lng: number;
-  type: "offender" | "neighbor" | "activity" | "user" | "home" | "essential";
+  type: "offender" | "neighbor" | "activity" | "user" | "home" | "essential" | "news";
   label: string;
   color?: string;
   emoji?: string;
+  onClick?: () => void;
 }
 
 export interface RouteData {
@@ -28,19 +29,9 @@ interface MapViewProps {
   animate?: boolean;
 }
 
-function markerColor(type: MarkerData["type"]) {
-  switch (type) {
-    case "offender": return "#ef4444";
-    case "neighbor": return "#22c55e";
-    case "activity": return "#3b82f6";
-    case "user": return "#ffffff";
-    case "home": return "#22c55e";
-    case "essential": return "#ffffff";
-  }
-}
-
 function buildMarkerEl(m: MarkerData): HTMLDivElement {
   const el = document.createElement("div");
+  el.style.cursor = "pointer";
 
   if (m.type === "home") {
     el.innerHTML = `
@@ -92,6 +83,63 @@ function buildMarkerEl(m: MarkerData): HTMLDivElement {
         <div style="width:1.5px;height:6px;background:${color};opacity:0.5;"></div>
       </div>
     `;
+  } else if (m.type === "news") {
+    el.setAttribute("title", m.label);
+    el.innerHTML = `
+      <div style="display:flex;flex-direction:column;align-items:center;cursor:pointer;">
+        <div style="
+          background:rgba(0,0,0,0.92);color:#ef4444;font-size:9px;font-weight:700;
+          letter-spacing:0.05em;padding:2px 7px;border-radius:3px;border:1px solid #ef444460;
+          white-space:nowrap;backdrop-filter:blur(4px);margin-bottom:3px;max-width:140px;
+          overflow:hidden;text-overflow:ellipsis;text-align:center;
+        ">${m.label.length > 28 ? m.label.slice(0, 28) + "…" : m.label}</div>
+        <div style="
+          width:28px;height:28px;background:#ef444420;border-radius:50%;
+          display:flex;align-items:center;justify-content:center;
+          box-shadow:0 0 12px rgba(239,68,68,0.6),0 2px 6px rgba(0,0,0,0.5);
+          border:2px solid #ef4444;
+          animation:newsPulse 1.8s ease-in-out infinite;
+        ">
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24"
+            fill="none" stroke="#ef4444" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+            <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+          </svg>
+        </div>
+        <div style="width:1.5px;height:6px;background:#ef4444;opacity:0.5;"></div>
+      </div>
+      <style>
+        @keyframes newsPulse {
+          0%,100% { box-shadow:0 0 12px rgba(239,68,68,0.6),0 2px 6px rgba(0,0,0,0.5); }
+          50% { box-shadow:0 0 22px rgba(239,68,68,1),0 2px 6px rgba(0,0,0,0.5); }
+        }
+      </style>
+    `;
+  } else if (m.type === "offender") {
+    el.setAttribute("title", m.label);
+    el.innerHTML = `
+      <div style="display:flex;flex-direction:column;align-items:center;cursor:pointer;">
+        <div style="
+          background:rgba(0,0,0,0.92);color:#ef4444;font-size:9px;font-weight:700;
+          letter-spacing:0.06em;padding:2px 6px;border-radius:3px;border:1px solid #ef444450;
+          white-space:nowrap;backdrop-filter:blur(4px);margin-bottom:3px;max-width:110px;
+          overflow:hidden;text-overflow:ellipsis;text-align:center;
+        ">${m.label}</div>
+        <div style="
+          width:30px;height:30px;background:#ef444425;border-radius:8px;
+          display:flex;align-items:center;justify-content:center;
+          box-shadow:0 0 10px rgba(239,68,68,0.5),0 2px 6px rgba(0,0,0,0.5);
+          border:1.5px solid #ef4444;
+        ">
+          <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24"
+            fill="none" stroke="#ef4444" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+            <polyline points="9 22 9 12 15 12 15 22"/>
+          </svg>
+        </div>
+        <div style="width:1.5px;height:6px;background:#ef4444;opacity:0.5;"></div>
+      </div>
+    `;
   } else if (m.type === "user") {
     el.innerHTML = `
       <div style="
@@ -100,7 +148,7 @@ function buildMarkerEl(m: MarkerData): HTMLDivElement {
       "></div>
     `;
   } else {
-    const color = markerColor(m.type);
+    const color = m.color ?? "#3b82f6";
     el.innerHTML = `
       <div style="display:flex;flex-direction:column;align-items:center;cursor:pointer;">
         <div style="
@@ -246,6 +294,12 @@ export function MapView({
 
     markers.forEach((m) => {
       const el = buildMarkerEl(m);
+      if (m.onClick) {
+        el.addEventListener("click", (e) => {
+          e.stopPropagation();
+          m.onClick!();
+        });
+      }
       const marker = new maplibregl.Marker({ element: el, anchor: "bottom" })
         .setLngLat([m.lng, m.lat])
         .addTo(map);

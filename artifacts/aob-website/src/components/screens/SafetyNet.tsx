@@ -1,9 +1,13 @@
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Shield, AlertTriangle, ShoppingBag, Plus, X, ChevronLeft, MapPin, Loader2, ExternalLink } from "lucide-react";
+import {
+  Shield, AlertTriangle, ShoppingBag, Plus, ChevronLeft,
+  MapPin, Loader2, ExternalLink, Newspaper, X, AlertCircle,
+} from "lucide-react";
 import { CyberButton } from "@/components/ui/CyberButton";
-import { useDangerPins, useOffenders, useReportDanger } from "@/hooks/use-cyber-data";
+import { useReportDanger } from "@/hooks/use-cyber-data";
 import { useOverpassEssentials, ESSENTIAL_CONFIG, OverpassEssential } from "@/hooks/use-overpass";
+import { useLocalNews, LocalNewsItem } from "@/hooks/use-local-news";
 import { MarkerData, RouteData } from "@/components/map/MapView";
 
 type SubView = "menu" | "danger-map" | "essentials" | "report";
@@ -11,6 +15,7 @@ type SubView = "menu" | "danger-map" | "essentials" | "report";
 interface GeoLocation {
   lat: number;
   lng: number;
+  displayName?: string;
 }
 
 interface Props {
@@ -34,11 +39,73 @@ function Panel({ children }: { children: React.ReactNode }) {
   );
 }
 
-function DangerMapPanel({ onBack }: { onBack: () => void }) {
-  const { data: pins } = useDangerPins();
-  const { data: offenders } = useOffenders();
-  const severityColor = (s: string) =>
-    s === "high" ? "#ef4444" : s === "medium" ? "#f97316" : "#eab308";
+/** Deterministic [-0.5, 0.5) float so offender pins don't jump on re-render */
+function deterministicOffset(seed: number, axis: number): number {
+  let h = (seed * 2654435761 + axis * 374761393) >>> 0;
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x45d9f3b);
+  h ^= h >>> 16;
+  return ((h >>> 0) % 10000) / 10000 - 0.5;
+}
+
+const MOCK_OFFENDERS = [
+  { name: "J. Smith",    offense: "Sexual Assault",      riskLevel: "high"   as const },
+  { name: "M. Davis",    offense: "Child Exploitation",  riskLevel: "high"   as const },
+  { name: "R. Garcia",   offense: "Indecent Exposure",   riskLevel: "medium" as const },
+  { name: "K. Johnson",  offense: "Statutory Offense",   riskLevel: "medium" as const },
+  { name: "T. Brown",    offense: "Aggravated Assault",  riskLevel: "low"    as const },
+];
+
+function buildOffenderMarkers(lat: number, lng: number): MarkerData[] {
+  return MOCK_OFFENDERS.map((o, i) => ({
+    id: `offender-${i}`,
+    lat: lat + deterministicOffset(i, 1) * 0.028,
+    lng: lng + deterministicOffset(i, 2) * 0.038,
+    type: "offender" as const,
+    label: o.name,
+  }));
+}
+
+function buildNewsMarkers(news: LocalNewsItem[]): MarkerData[] {
+  return news.map((n) => ({
+    id: `news-${n.id}`,
+    lat: n.lat,
+    lng: n.lng,
+    type: "news" as const,
+    label: n.title,
+    onClick: () => window.open(n.url, "_blank", "noopener,noreferrer"),
+  }));
+}
+
+function DangerMapPanel({
+  onBack,
+  userLocation,
+  onOverlayChange,
+}: {
+  onBack: () => void;
+  userLocation?: GeoLocation | null;
+  onOverlayChange: (markers: MarkerData[], routes: RouteData[]) => void;
+}) {
+  const { data: news, isLoading: newsLoading, isError: newsError } = useLocalNews(
+    userLocation?.displayName,
+    userLocation?.lat ?? null,
+    userLocation?.lng ?? null,
+  );
+
+  const [activeNews, setActiveNews] = useState<LocalNewsItem | null>(null);
+
+  useEffect(() => {
+    if (!userLocation) {
+      onOverlayChange([], []);
+      return;
+    }
+    const offenderMarkers = buildOffenderMarkers(userLocation.lat, userLocation.lng);
+    const newsMarkers = buildNewsMarkers(news ?? []);
+    onOverlayChange([...newsMarkers, ...offenderMarkers], []);
+  }, [news, userLocation]);
+
+  const riskColor = (r: string) =>
+    r === "high" ? "#ef4444" : r === "medium" ? "#f97316" : "#eab308";
 
   return (
     <Panel>
@@ -48,46 +115,130 @@ function DangerMapPanel({ onBack }: { onBack: () => void }) {
         </button>
         <AlertTriangle className="w-5 h-5 text-red-400" />
         <h3 className="text-white font-display text-lg">Danger Map</h3>
+        {newsLoading && <Loader2 className="w-4 h-4 text-white/40 animate-spin ml-auto" />}
       </div>
-      <div className="flex-1 overflow-y-auto p-4 space-y-3 custom-scrollbar">
-        <p className="text-white/40 text-xs uppercase tracking-widest font-sans mb-2">Live Incident Pins</p>
-        {pins?.map((pin) => (
-          <div key={pin.id} className="rounded-xl p-3 border border-white/10 bg-black/40 flex items-start gap-3">
-            <div
-              className="w-2 h-2 rounded-full mt-1.5 flex-shrink-0"
-              style={{ background: severityColor(pin.severity), boxShadow: `0 0 8px ${severityColor(pin.severity)}` }}
-            />
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-white text-sm font-sans font-medium">{pin.label}</p>
-                <span className="text-white/30 text-xs">{pin.timestamp}</span>
+
+      {/* Article detail modal */}
+      <AnimatePresence>
+        {activeNews && (
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 10 }}
+            className="absolute inset-0 z-20 bg-black/95 backdrop-blur-sm p-5 flex flex-col gap-4 rounded-2xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex-1">
+                <p className="text-white/40 text-xs font-mono uppercase tracking-widest mb-1">{activeNews.source} · {activeNews.seenDate}</p>
+                <h4 className="text-white font-display text-base leading-snug">{activeNews.title}</h4>
               </div>
-              <p className="text-white/50 text-xs mt-0.5">
-                {pin.type === "official" ? "Official Report" : "Community Report"} · {pin.severity} severity
-              </p>
+              <button onClick={() => setActiveNews(null)} className="text-white/40 hover:text-white flex-shrink-0 mt-0.5">
+                <X className="w-5 h-5" />
+              </button>
             </div>
-          </div>
-        ))}
-        <p className="text-white/40 text-xs uppercase tracking-widest font-sans mt-4 mb-2">Registered Offenders Nearby</p>
-        {offenders?.map((o) => (
-          <div key={o.id} className="rounded-xl p-3 border border-red-500/20 bg-red-950/20 flex items-center justify-between gap-3">
-            <div>
-              <p className="text-white/80 text-sm font-sans">{o.name}</p>
-              <p className="text-white/40 text-xs">{o.offense} · {o.distance}</p>
-            </div>
-            <span
-              className={`text-xs px-2 py-0.5 rounded-full border font-mono ${
-                o.riskLevel === "high"
-                  ? "border-red-500/40 text-red-400"
-                  : o.riskLevel === "medium"
-                  ? "border-orange-500/40 text-orange-400"
-                  : "border-yellow-500/40 text-yellow-400"
-              }`}
+            {activeNews.image && (
+              <img src={activeNews.image} alt="" className="w-full h-32 object-cover rounded-xl opacity-70" />
+            )}
+            <CyberButton
+              onClick={() => window.open(activeNews.url, "_blank", "noopener,noreferrer")}
+              className="w-full"
             >
-              {o.riskLevel.toUpperCase()}
-            </span>
+              <ExternalLink className="w-4 h-4 mr-2" /> Read Full Article
+            </CyberButton>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <div className="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar">
+
+        {/* Local news section */}
+        <div>
+          <p className="text-white/40 text-xs uppercase tracking-widest font-sans mb-2 flex items-center gap-2">
+            <Newspaper className="w-3.5 h-3.5 text-red-400" />
+            <span className="text-red-400">Live Local Alerts</span>
+            <span className="text-white/20">· tap map pins to open</span>
+          </p>
+
+          {!userLocation && (
+            <div className="text-center py-6">
+              <MapPin className="w-6 h-6 text-white/20 mx-auto mb-2" />
+              <p className="text-white/40 text-sm font-sans">Complete sign-up to see local alerts</p>
+            </div>
+          )}
+
+          {userLocation && newsLoading && (
+            <div className="flex items-center gap-3 py-4 px-3 rounded-xl bg-black/30 border border-white/5">
+              <Loader2 className="w-4 h-4 text-red-400 animate-spin flex-shrink-0" />
+              <p className="text-white/50 text-sm font-sans">Scanning local news…</p>
+            </div>
+          )}
+
+          {userLocation && newsError && (
+            <div className="flex items-center gap-3 py-4 px-3 rounded-xl bg-black/30 border border-red-500/10">
+              <AlertCircle className="w-4 h-4 text-red-400/50 flex-shrink-0" />
+              <p className="text-white/40 text-sm font-sans">Couldn't load local news right now.</p>
+            </div>
+          )}
+
+          {userLocation && !newsLoading && !newsError && (news ?? []).length === 0 && (
+            <div className="text-center py-6">
+              <p className="text-white/40 text-sm font-sans">No recent local alerts found.</p>
+            </div>
+          )}
+
+          <div className="space-y-2">
+            {(news ?? []).map((item) => (
+              <button
+                key={item.id}
+                onClick={() => setActiveNews(item)}
+                className="w-full rounded-xl p-3 border border-red-500/15 bg-red-950/10 hover:bg-red-950/25 hover:border-red-500/30 text-left flex items-start gap-3 transition-all group"
+              >
+                <div className="w-2 h-2 rounded-full bg-red-500 mt-1.5 flex-shrink-0" style={{ boxShadow: "0 0 6px #ef4444" }} />
+                <div className="flex-1 min-w-0">
+                  <p className="text-white text-sm font-sans font-medium leading-snug line-clamp-2">{item.title}</p>
+                  <p className="text-white/30 text-xs mt-1 font-mono">{item.source} · {item.seenDate}</p>
+                </div>
+                <ExternalLink className="w-3.5 h-3.5 text-white/20 group-hover:text-red-400 flex-shrink-0 mt-0.5 transition-colors" />
+              </button>
+            ))}
           </div>
-        ))}
+        </div>
+
+        {/* Sex offenders section */}
+        <div>
+          <p className="text-white/40 text-xs uppercase tracking-widest font-sans mb-2 flex items-center gap-2">
+            <AlertTriangle className="w-3.5 h-3.5 text-red-400" />
+            <span className="text-red-400/80">Registered Offenders Nearby</span>
+          </p>
+          <div className="space-y-2">
+            {MOCK_OFFENDERS.map((o, i) => (
+              <div
+                key={i}
+                className="rounded-xl p-3 border border-red-500/15 bg-red-950/10 flex items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-7 h-7 rounded-lg bg-red-900/40 border border-red-500/30 flex items-center justify-center flex-shrink-0">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+                      <polyline points="9 22 9 12 15 12 15 22"/>
+                    </svg>
+                  </div>
+                  <div>
+                    <p className="text-white/80 text-sm font-sans">{o.name}</p>
+                    <p className="text-white/40 text-xs">{o.offense}</p>
+                  </div>
+                </div>
+                <span
+                  className="text-xs px-2 py-0.5 rounded-full border font-mono flex-shrink-0"
+                  style={{ borderColor: `${riskColor(o.riskLevel)}40`, color: riskColor(o.riskLevel) }}
+                >
+                  {o.riskLevel.toUpperCase()}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
       </div>
     </Panel>
   );
@@ -109,13 +260,11 @@ function EssentialsPanel({
 
   const [selected, setSelected] = useState<string | null>(null);
 
-  // Push markers + routes to map whenever essentials change
   useEffect(() => {
     if (!essentials || !userLocation) {
       onOverlayChange([], []);
       return;
     }
-
     const markers: MarkerData[] = essentials.map((e) => {
       const cfg = ESSENTIAL_CONFIG[e.category];
       return {
@@ -128,7 +277,6 @@ function EssentialsPanel({
         emoji: cfg?.emoji,
       };
     });
-
     const routes: RouteData[] = essentials.map((e) => {
       const cfg = ESSENTIAL_CONFIG[e.category];
       return {
@@ -138,20 +286,15 @@ function EssentialsPanel({
         color: cfg?.color ?? "#ffffff",
       };
     });
-
     onOverlayChange(markers, routes);
   }, [essentials, userLocation]);
 
   function openGoogleMaps(e: OverpassEssential) {
-    const query = e.address && e.address !== "See on map"
-      ? encodeURIComponent(`${e.name} ${e.address}`)
-      : encodeURIComponent(`${e.name}`);
-    const url = `https://www.google.com/maps/search/?api=1&query=${query}&query_place_id=${e.lat},${e.lng}`;
-    window.open(url, "_blank", "noopener,noreferrer");
+    const query = encodeURIComponent(`${e.name} ${e.address}`);
+    window.open(`https://www.google.com/maps/search/?api=1&query=${query}`, "_blank", "noopener,noreferrer");
   }
 
   const groupedOrder = ["hospital", "pharmacy", "supermarket", "library", "park", "police", "fire_station", "school", "bank", "fuel"];
-
   const grouped = groupedOrder.reduce<Record<string, OverpassEssential[]>>((acc, cat) => {
     const items = (essentials ?? []).filter((e) => e.category === cat);
     if (items.length > 0) acc[cat] = items;
@@ -176,28 +319,24 @@ function EssentialsPanel({
             <p className="text-white/40 text-sm font-sans">Complete sign-up to see places near you</p>
           </div>
         )}
-
         {userLocation && isLoading && (
           <div className="text-center py-12">
             <Loader2 className="w-8 h-8 text-white/20 mx-auto mb-3 animate-spin" />
             <p className="text-white/40 text-sm font-sans">Scanning 5 miles around you…</p>
           </div>
         )}
-
         {userLocation && isError && (
           <div className="text-center py-12">
             <X className="w-8 h-8 text-red-400/40 mx-auto mb-3" />
             <p className="text-white/40 text-sm font-sans">Couldn't load local data. Try again shortly.</p>
           </div>
         )}
-
         {userLocation && !isLoading && !isError && Object.keys(grouped).length === 0 && (
           <div className="text-center py-12">
             <MapPin className="w-8 h-8 text-white/20 mx-auto mb-3" />
             <p className="text-white/40 text-sm font-sans">No places found nearby with map data.</p>
           </div>
         )}
-
         {Object.entries(grouped).map(([cat, items]) => {
           const cfg = ESSENTIAL_CONFIG[cat];
           return (
@@ -210,10 +349,13 @@ function EssentialsPanel({
                   <button
                     key={e.id}
                     onClick={() => openGoogleMaps(e)}
-                    className="w-full rounded-xl p-3 border text-left flex items-center gap-3 transition-all group hover:bg-white/5 active:scale-[0.98]"
-                    style={{ borderColor: selected === e.id ? cfg.color : "rgba(255,255,255,0.1)", background: selected === e.id ? `${cfg.color}10` : "rgba(0,0,0,0.4)" }}
                     onMouseEnter={() => setSelected(e.id)}
                     onMouseLeave={() => setSelected(null)}
+                    className="w-full rounded-xl p-3 border text-left flex items-center gap-3 transition-all group hover:bg-white/5 active:scale-[0.98]"
+                    style={{
+                      borderColor: selected === e.id ? cfg.color : "rgba(255,255,255,0.1)",
+                      background: selected === e.id ? `${cfg.color}10` : "rgba(0,0,0,0.4)",
+                    }}
                   >
                     <span className="text-xl flex-shrink-0">{cfg.emoji}</span>
                     <div className="flex-1 min-w-0">
@@ -244,10 +386,7 @@ function ReportPanel({ onBack }: { onBack: () => void }) {
   const handleSubmit = async () => {
     await report.mutateAsync({ label, severity, lat: 40.7128, lng: -74.006 });
     setSubmitted(true);
-    setTimeout(() => {
-      setSubmitted(false);
-      setLabel("");
-    }, 2500);
+    setTimeout(() => { setSubmitted(false); setLabel(""); }, 2500);
   };
 
   return (
@@ -261,9 +400,7 @@ function ReportPanel({ onBack }: { onBack: () => void }) {
       </div>
       <div className="flex-1 p-4 space-y-4">
         {submitted ? (
-          <motion.div
-            initial={{ scale: 0.9, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
+          <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
             className="flex flex-col items-center justify-center h-48 gap-4"
           >
             <div className="w-14 h-14 rounded-full bg-red-500/20 border border-red-500/40 flex items-center justify-center">
@@ -277,9 +414,7 @@ function ReportPanel({ onBack }: { onBack: () => void }) {
         ) : (
           <>
             <div>
-              <label className="text-white/60 text-xs uppercase tracking-widest font-sans block mb-2">
-                What's happening?
-              </label>
+              <label className="text-white/60 text-xs uppercase tracking-widest font-sans block mb-2">What's happening?</label>
               <input
                 value={label}
                 onChange={(e) => setLabel(e.target.value)}
@@ -296,10 +431,8 @@ function ReportPanel({ onBack }: { onBack: () => void }) {
                     onClick={() => setSeverity(s)}
                     className={`flex-1 py-2 rounded-xl text-xs font-mono uppercase tracking-wider border transition-all ${
                       severity === s
-                        ? s === "high"
-                          ? "border-red-500 text-red-400 bg-red-500/10"
-                          : s === "medium"
-                          ? "border-orange-500 text-orange-400 bg-orange-500/10"
+                        ? s === "high" ? "border-red-500 text-red-400 bg-red-500/10"
+                          : s === "medium" ? "border-orange-500 text-orange-400 bg-orange-500/10"
                           : "border-yellow-500 text-yellow-400 bg-yellow-500/10"
                         : "border-white/10 text-white/40"
                     }`}
@@ -316,11 +449,7 @@ function ReportPanel({ onBack }: { onBack: () => void }) {
                 <span className="text-white/50 text-sm font-sans">Using your current map position</span>
               </div>
             </div>
-            <CyberButton
-              onClick={handleSubmit}
-              disabled={!label.trim() || report.isPending}
-              className="w-full"
-            >
+            <CyberButton onClick={handleSubmit} disabled={!label.trim() || report.isPending} className="w-full">
               {report.isPending ? "Submitting..." : "Submit Report"}
             </CyberButton>
           </>
@@ -333,14 +462,17 @@ function ReportPanel({ onBack }: { onBack: () => void }) {
 export function SafetyNet({ onBack, userLocation, onMapOverlay }: Props) {
   const [sub, setSub] = useState<SubView>("menu");
 
+  function clearOverlay() {
+    onMapOverlay?.([], []);
+  }
+
   function handleBack() {
-    // Clear overlay when leaving essentials
-    if (sub === "essentials") onMapOverlay?.([], []);
+    clearOverlay();
     setSub("menu");
   }
 
   function handleMainBack() {
-    if (sub === "essentials") onMapOverlay?.([], []);
+    clearOverlay();
     onBack();
   }
 
@@ -372,7 +504,7 @@ export function SafetyNet({ onBack, userLocation, onMapOverlay }: Props) {
               </div>
               <div className="grid grid-cols-3 gap-3">
                 {[
-                  { id: "danger-map" as SubView, label: "Danger Map", desc: "Official & user-reported pins", icon: AlertTriangle, color: "#ef4444" },
+                  { id: "danger-map" as SubView, label: "Danger Map", desc: "Live alerts & offender map", icon: AlertTriangle, color: "#ef4444" },
                   { id: "essentials" as SubView, label: "Local Essentials", desc: "Hospitals, shops & more", icon: ShoppingBag, color: "#22c55e" },
                   { id: "report" as SubView, label: "Report Danger", desc: "Pin a danger report", icon: Plus, color: "#f97316" },
                 ].map((item) => {
@@ -397,7 +529,12 @@ export function SafetyNet({ onBack, userLocation, onMapOverlay }: Props) {
         )}
 
         {sub === "danger-map" && (
-          <DangerMapPanel key="danger" onBack={handleBack} />
+          <DangerMapPanel
+            key="danger"
+            onBack={handleBack}
+            userLocation={userLocation}
+            onOverlayChange={(markers, routes) => onMapOverlay?.(markers, routes)}
+          />
         )}
 
         {sub === "essentials" && (
