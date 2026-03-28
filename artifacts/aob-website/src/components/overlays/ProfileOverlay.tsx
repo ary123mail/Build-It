@@ -2,8 +2,16 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Sparkles, ArrowRight, CornerDownLeft } from "lucide-react";
 
+export interface ProfileAnswers {
+  interests: string;
+  lifeStage: string;
+  vibe: string;
+  culturalBackground: string;
+  passions: string;
+}
+
 interface Props {
-  onNext: () => void;
+  onNext: (answers: ProfileAnswers) => void;
   userName?: string;
 }
 
@@ -23,12 +31,23 @@ const STEPS = [
   },
   {
     key: "vibe",
-    question: () => "Last one — what's your vibe like?",
+    question: () => "What's your vibe like?",
     placeholder: "How would others describe you…",
     chips: ["Introvert (Quiet)", "Ambivert (Mixed)", "Extrovert (Social)", "Homebody", "Adventurer", "Creative soul"],
   },
+  {
+    key: "culturalBackground",
+    question: () => "What's your cultural background?",
+    placeholder: "Your heritage, ethnicity, or cultural roots…",
+    chips: ["South Asian 🇮🇳", "East Asian 🇨🇳", "Southeast Asian 🌏", "Middle Eastern 🌙", "African 🌍", "Latino / Hispanic 🌮", "European 🇪🇺", "Caribbean 🌴", "North American 🇨🇦", "Mixed / Other 🌐"],
+  },
+  {
+    key: "passions",
+    question: () => "Last one — what are you most passionate about?",
+    placeholder: "Specific hobbies, cultural practices, creative outlets…",
+    chips: ["Classical dance", "Bollywood / Latin dance", "Cooking traditional food", "Music & instruments", "Sports & fitness", "Visual arts", "Spirituality & faith", "Language learning", "Film & storytelling", "Gaming"],
+  },
 ];
-
 
 function Starfield() {
   const stars = useMemo(() =>
@@ -57,31 +76,14 @@ function Starfield() {
 }
 
 const warpVariants = {
-  enter: {
-    opacity: 0,
-    y: 60,
-    scale: 0.92,
-    filter: "blur(8px)",
-  },
-  center: {
-    opacity: 1,
-    y: 0,
-    scale: 1,
-    filter: "blur(0px)",
-    transition: { duration: 0.55, ease: [0.22, 1, 0.36, 1] },
-  },
-  exit: {
-    opacity: 0,
-    y: -80,
-    scale: 1.06,
-    filter: "blur(10px)",
-    transition: { duration: 0.4, ease: [0.55, 0, 1, 0.45] },
-  },
+  enter: { opacity: 0, y: 60, scale: 0.92, filter: "blur(8px)" },
+  center: { opacity: 1, y: 0, scale: 1, filter: "blur(0px)", transition: { duration: 0.55, ease: [0.22, 1, 0.36, 1] } },
+  exit: { opacity: 0, y: -80, scale: 1.06, filter: "blur(10px)", transition: { duration: 0.4, ease: [0.55, 0, 1, 0.45] } },
 };
 
 export function ProfileOverlay({ onNext, userName = "" }: Props) {
   const [step, setStep] = useState(0);
-  const [answers, setAnswers] = useState<string[]>(["", "", ""]);
+  const [answers, setAnswers] = useState<string[]>(["", "", "", "", ""]);
   const [inputVal, setInputVal] = useState("");
   const [showTyping, setShowTyping] = useState(true);
   const [questionVisible, setQuestionVisible] = useState(false);
@@ -109,12 +111,14 @@ export function ProfileOverlay({ onNext, userName = "" }: Props) {
     if (step < STEPS.length - 1) {
       setStep((s) => s + 1);
     } else {
-      onNext();
+      onNext({
+        interests: next[0],
+        lifeStage: next[1],
+        vibe: next[2],
+        culturalBackground: next[3],
+        passions: next[4],
+      });
     }
-  };
-
-  const handleChip = (chip: string) => {
-    commitAnswer(chip);
   };
 
   const handleKey = (e: React.KeyboardEvent) => {
@@ -131,8 +135,6 @@ export function ProfileOverlay({ onNext, userName = "" }: Props) {
       <Starfield />
 
       <div className="relative w-full max-w-lg flex flex-col gap-6">
-
-        {/* Progress dots */}
         <div className="flex justify-center gap-2">
           {STEPS.map((_, i) => (
             <motion.div
@@ -148,9 +150,7 @@ export function ProfileOverlay({ onNext, userName = "" }: Props) {
           ))}
         </div>
 
-        {/* Chat bubble area */}
         <div className="min-h-[80px] flex items-end gap-3">
-          {/* AI avatar */}
           <div className="w-9 h-9 rounded-full shrink-0 border border-white/20 bg-white/5 flex items-center justify-center">
             <Sparkles className="w-4 h-4 text-violet-300" />
           </div>
@@ -192,7 +192,6 @@ export function ProfileOverlay({ onNext, userName = "" }: Props) {
           </AnimatePresence>
         </div>
 
-        {/* Input area */}
         <AnimatePresence mode="wait">
           {questionVisible && (
             <motion.div
@@ -203,7 +202,6 @@ export function ProfileOverlay({ onNext, userName = "" }: Props) {
               exit="exit"
               className="space-y-4"
             >
-              {/* Text input */}
               <div className="relative">
                 <input
                   ref={inputRef}
@@ -222,7 +220,6 @@ export function ProfileOverlay({ onNext, userName = "" }: Props) {
                 </button>
               </div>
 
-              {/* Quick-pick chips */}
               <div>
                 <p className="text-white/55 text-xs font-mono uppercase tracking-widest mb-3 text-center">
                   or pick one
@@ -233,7 +230,7 @@ export function ProfileOverlay({ onNext, userName = "" }: Props) {
                       key={chip}
                       whileHover={{ scale: 1.05 }}
                       whileTap={{ scale: 0.95 }}
-                      onClick={() => handleChip(chip)}
+                      onClick={() => commitAnswer(chip)}
                       className="px-3.5 py-1.5 rounded-full border border-white/40 bg-white/12 hover:bg-white/25 hover:border-white/70 text-white text-xs font-sans transition-all shadow-sm"
                     >
                       {chip}
@@ -242,11 +239,10 @@ export function ProfileOverlay({ onNext, userName = "" }: Props) {
                 </div>
               </div>
 
-              {/* Skip link on last step */}
               {step === STEPS.length - 1 && (
                 <div className="text-center">
                   <button
-                    onClick={onNext}
+                    onClick={() => commitAnswer("Various")}
                     className="text-white/25 text-xs font-sans hover:text-white/50 transition-colors flex items-center gap-1 mx-auto"
                   >
                     Skip for now <ArrowRight className="w-3 h-3" />

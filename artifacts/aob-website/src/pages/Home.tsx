@@ -21,7 +21,7 @@ import { MapView, MarkerData, RouteData } from "@/components/map/MapView";
 import { AuthOverlay } from "@/components/overlays/AuthOverlay";
 import { SplashOverlay } from "@/components/overlays/SplashOverlay";
 import { ZipInputOverlay } from "@/components/overlays/ZipInputOverlay";
-import { ProfileOverlay } from "@/components/overlays/ProfileOverlay";
+import { ProfileOverlay, type ProfileAnswers } from "@/components/overlays/ProfileOverlay";
 
 import { Dashboard } from "@/components/screens/Dashboard";
 import { SafetyNet } from "@/components/screens/SafetyNet";
@@ -54,6 +54,7 @@ export default function Home() {
     interests: [],
     language: "English",
   });
+  const [chatbotAnswers, setChatbotAnswers] = useState<ProfileAnswers | null>(null);
   const [overlayMarkers, setOverlayMarkers] = useState<MarkerData[]>([]);
   const [overlayRoutes, setOverlayRoutes] = useState<RouteData[]>([]);
   const [crosshairMode, setCrosshairMode] = useState(false);
@@ -162,7 +163,10 @@ export default function Home() {
           <ProfileOverlay
             key="profile-setup"
             userName={profile.name}
-            onNext={() => setView("dashboard")}
+            onNext={(answers) => {
+              setChatbotAnswers(answers);
+              setView("dashboard");
+            }}
           />
         )}
 
@@ -191,7 +195,12 @@ export default function Home() {
         )}
 
         {view === "connect" && (
-          <Connect key="connect" onBack={() => setView("dashboard")} />
+          <Connect
+            key="connect"
+            onBack={() => setView("dashboard")}
+            userProfile={chatbotAnswers ? { ...chatbotAnswers, name: profile.name } : null}
+            userLocation={location}
+          />
         )}
 
         {view === "belong" && (

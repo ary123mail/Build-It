@@ -1,13 +1,23 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Users, MessageCircle, Sparkles, ChevronLeft, Send, Globe, Calendar, UserPlus, Activity, Percent } from "lucide-react";
+import {
+  Users, MessageCircle, Sparkles, ChevronLeft, Send, Globe,
+  Calendar, UserPlus, Activity, Percent, Loader2, Brain, MapPin,
+} from "lucide-react";
 import { CyberButton } from "@/components/ui/CyberButton";
-import { useNeighbors, useActivities, useMessages, useSendMessage } from "@/hooks/use-cyber-data";
+import {
+  useAIMatches, useAIActivities, useMessages, useSendMessage,
+  useNeighbors, useActivities,
+  type AINeighbor, type AIActivity, type UserChatbotProfile,
+} from "@/hooks/use-cyber-data";
+import type { GeoLocation } from "@/hooks/use-geocode";
 
 type SubView = "menu" | "matches" | "messages" | "chat" | "activities";
 
 interface Props {
   onBack: () => void;
+  userProfile?: UserChatbotProfile | null;
+  userLocation?: GeoLocation | null;
 }
 
 function Panel({ children }: { children: React.ReactNode }) {
@@ -20,37 +30,112 @@ function Panel({ children }: { children: React.ReactNode }) {
   );
 }
 
-function MatchesPanel({ onBack, onChat }: { onBack: () => void; onChat: (id: string) => void }) {
-  const { data: neighbors, isLoading } = useNeighbors();
+const CATEGORY_COLOR: Record<string, string> = {
+  "Dance & Arts": "#a855f7",
+  "Food & Cooking": "#f97316",
+  "Fitness & Wellness": "#22c55e",
+  "Learning": "#3b82f6",
+  "Social": "#ec4899",
+  "Music": "#f59e0b",
+  "Wellness": "#22c55e",
+  "Arts": "#a855f7",
+  "Food": "#f97316",
+  "Fitness": "#ef4444",
+  "Education": "#3b82f6",
+};
+
+function AILoadingCard({ message }: { message: string }) {
+  return (
+    <div className="flex flex-col items-center justify-center h-48 gap-4">
+      <div className="relative">
+        <div className="w-12 h-12 rounded-full border-2 border-emerald-400/30 border-t-emerald-400 animate-spin" />
+        <Brain className="absolute inset-0 m-auto w-5 h-5 text-emerald-400" />
+      </div>
+      <p className="text-white/50 text-sm font-sans text-center">{message}</p>
+    </div>
+  );
+}
+
+function NoProfileBanner() {
+  return (
+    <div className="mx-4 my-3 px-4 py-3 rounded-xl border border-violet-500/30 bg-violet-500/10 flex items-start gap-3">
+      <Brain className="w-4 h-4 text-violet-400 flex-shrink-0 mt-0.5" />
+      <p className="text-violet-300 text-xs font-sans leading-relaxed">
+        Complete your profile setup to get personalised AI matches and culturally-tailored activities.
+      </p>
+    </div>
+  );
+}
+
+function MatchesPanel({
+  onBack, onChat, userProfile, userLocation,
+}: {
+  onBack: () => void;
+  onChat: (neighbor: AINeighbor) => void;
+  userProfile: UserChatbotProfile | null | undefined;
+  userLocation: GeoLocation | null | undefined;
+}) {
+  const { data: aiNeighbors, isLoading: aiLoading, error: aiError } = useAIMatches(
+    userProfile ?? null,
+    userLocation ? { lat: userLocation.lat, lng: userLocation.lng, displayName: userLocation.displayName } : null
+  );
+  const { data: mockNeighbors } = useNeighbors();
+
+  const neighbors = (userProfile && aiNeighbors && aiNeighbors.length > 0) ? aiNeighbors : (mockNeighbors ?? []);
+  const isLoading = userProfile ? aiLoading : false;
+
   return (
     <Panel>
       <div className="p-4 border-b border-white/10 flex items-center gap-3">
         <button onClick={onBack} className="text-white/60 hover:text-white"><ChevronLeft className="w-5 h-5" /></button>
         <UserPlus className="w-5 h-5 text-emerald-400" />
         <h3 className="text-white font-display text-lg">AI Matches</h3>
+        {userProfile && <Brain className="w-4 h-4 text-violet-400 ml-auto" />}
       </div>
+
+      {!userProfile && <NoProfileBanner />}
+
       <div className="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar">
-        {isLoading && <div className="flex items-center justify-center h-32"><div className="w-8 h-8 border-2 border-white border-t-transparent rounded-full animate-spin" /></div>}
-        {neighbors?.map((n, i) => (
+        {isLoading && <AILoadingCard message="AI is finding your best matches nearby…" />}
+
+        {aiError && userProfile && (
+          <div className="text-center py-8">
+            <p className="text-white/40 text-sm">Couldn't load AI matches. Showing defaults.</p>
+          </div>
+        )}
+
+        {!isLoading && neighbors.map((n, i) => (
           <motion.div key={n.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.07 }}
             className="rounded-xl p-4 border border-white/10 bg-black/40"
           >
             <div className="flex items-start gap-3 mb-3">
               <div className="w-12 h-12 rounded-full bg-white/10 border border-white/20 flex items-center justify-center overflow-hidden flex-shrink-0">
-                {n.avatar ? <img src={n.avatar} alt={n.name} className="w-full h-full object-cover" /> : <span className="text-white font-display text-lg">{n.name[0]}</span>}
+                <span className="text-white font-display text-lg">{n.name[0]}</span>
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <p className="text-white font-sans font-semibold">{n.name}</p>
-                  <span className="text-white/50 text-xs">{n.age}</span>
+                  {n.age && <span className="text-white/50 text-xs">{n.age}</span>}
                   <span className="flex items-center gap-1 text-xs bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 px-2 py-0.5 rounded-full">
                     <Percent className="w-3 h-3" />{n.match}% match
                   </span>
                 </div>
+                {n.culturalBackground && (
+                  <span className="inline-block mt-1 text-xs px-2 py-0.5 rounded-full bg-violet-500/10 border border-violet-500/30 text-violet-300">
+                    {n.culturalBackground}
+                  </span>
+                )}
                 <p className="text-white/50 text-xs mt-1 leading-relaxed">{n.desc}</p>
+                {(n as AINeighbor).tags && (n as AINeighbor).tags!.length > 0 && (
+                  <div className="flex flex-wrap gap-1 mt-2">
+                    {(n as AINeighbor).tags!.map((tag) => (
+                      <span key={tag} className="text-xs px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-white/40">{tag}</span>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
-            <CyberButton onClick={() => onChat(n.id)} variant="ghost" className="w-full text-sm border-white/20 hover:border-white/40">
+            <CyberButton onClick={() => onChat(n as AINeighbor)} variant="ghost" className="w-full text-sm border-white/20 hover:border-white/40">
               <MessageCircle className="w-4 h-4 mr-2 inline" /> Connect
             </CyberButton>
           </motion.div>
@@ -60,8 +145,21 @@ function MatchesPanel({ onBack, onChat }: { onBack: () => void; onChat: (id: str
   );
 }
 
-function MessagesPanel({ onBack, onChat }: { onBack: () => void; onChat: (id: string) => void }) {
-  const { data: neighbors } = useNeighbors();
+function MessagesPanel({
+  onBack, onChat, userProfile, userLocation,
+}: {
+  onBack: () => void;
+  onChat: (neighbor: AINeighbor) => void;
+  userProfile: UserChatbotProfile | null | undefined;
+  userLocation: GeoLocation | null | undefined;
+}) {
+  const { data: aiNeighbors, isLoading } = useAIMatches(
+    userProfile ?? null,
+    userLocation ? { lat: userLocation.lat, lng: userLocation.lng, displayName: userLocation.displayName } : null
+  );
+  const { data: mockNeighbors } = useNeighbors();
+  const neighbors = (userProfile && aiNeighbors && aiNeighbors.length > 0) ? aiNeighbors : (mockNeighbors ?? []);
+
   return (
     <Panel>
       <div className="p-4 border-b border-white/10 flex items-center gap-3">
@@ -69,17 +167,28 @@ function MessagesPanel({ onBack, onChat }: { onBack: () => void; onChat: (id: st
         <MessageCircle className="w-5 h-5 text-blue-400" />
         <h3 className="text-white font-display text-lg">Messages</h3>
       </div>
+
+      {isLoading && (
+        <div className="flex items-center justify-center h-24">
+          <Loader2 className="w-5 h-5 text-white/30 animate-spin" />
+        </div>
+      )}
+
       <div className="flex-1 overflow-y-auto custom-scrollbar">
-        {neighbors?.map((n) => (
-          <button key={n.id} onClick={() => onChat(n.id)}
+        {!isLoading && neighbors.map((n) => (
+          <button key={n.id} onClick={() => onChat(n as AINeighbor)}
             className="w-full flex items-center gap-3 p-4 border-b border-white/5 hover:bg-white/5 transition-colors text-left"
           >
             <div className="w-10 h-10 rounded-full bg-white/10 border border-white/20 flex items-center justify-center overflow-hidden flex-shrink-0">
-              {n.avatar ? <img src={n.avatar} alt={n.name} className="w-full h-full object-cover" /> : <span className="text-white font-display">{n.name[0]}</span>}
+              <span className="text-white font-display">{n.name[0]}</span>
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-white text-sm font-sans font-medium">{n.name}</p>
-              <p className="text-white/40 text-xs truncate">Tap to open conversation</p>
+              <p className="text-white/40 text-xs truncate">
+                {(n as AINeighbor).culturalBackground
+                  ? `${(n as AINeighbor).culturalBackground} · Tap to chat`
+                  : "Tap to open conversation"}
+              </p>
             </div>
             <MessageCircle className="w-4 h-4 text-white/20" />
           </button>
@@ -89,17 +198,15 @@ function MessagesPanel({ onBack, onChat }: { onBack: () => void; onChat: (id: st
   );
 }
 
-function ChatPanel({ neighborId, onBack }: { neighborId: string; onBack: () => void }) {
-  const { data: neighbors } = useNeighbors();
-  const { data: messages } = useMessages(neighborId);
+function ChatPanel({ neighbor, onBack }: { neighbor: AINeighbor; onBack: () => void }) {
+  const { data: messages } = useMessages(neighbor.id);
   const [text, setText] = useState("");
   const [showTranslation, setShowTranslation] = useState<string | null>(null);
   const send = useSendMessage();
-  const neighbor = neighbors?.find((n) => n.id === neighborId);
 
   const handleSend = () => {
     if (!text.trim()) return;
-    send.mutate({ neighborId, message: text });
+    send.mutate({ neighborId: neighbor.id, message: text });
     setText("");
   };
 
@@ -108,13 +215,15 @@ function ChatPanel({ neighborId, onBack }: { neighborId: string; onBack: () => v
       <div className="p-4 border-b border-white/10 flex items-center gap-3">
         <button onClick={onBack} className="text-white/60 hover:text-white"><ChevronLeft className="w-5 h-5" /></button>
         <div className="w-8 h-8 rounded-full bg-white/10 border border-white/20 flex items-center justify-center overflow-hidden">
-          {neighbor?.avatar ? <img src={neighbor.avatar} alt={neighbor.name} className="w-full h-full object-cover" /> : <span className="text-white text-sm font-display">{neighbor?.name[0]}</span>}
+          <span className="text-white text-sm font-display">{neighbor.name[0]}</span>
         </div>
-        <div>
-          <p className="text-white text-sm font-sans font-medium">{neighbor?.name}</p>
-          <p className="text-white/40 text-xs">Real-time · Auto-translated</p>
+        <div className="flex-1 min-w-0">
+          <p className="text-white text-sm font-sans font-medium">{neighbor.name}</p>
+          {neighbor.culturalBackground && (
+            <p className="text-violet-300 text-xs truncate">{neighbor.culturalBackground}</p>
+          )}
         </div>
-        <Globe className="w-4 h-4 text-blue-400 ml-auto" />
+        <Globe className="w-4 h-4 text-blue-400 ml-auto flex-shrink-0" />
       </div>
       <div className="flex-1 overflow-y-auto p-4 space-y-3 custom-scrollbar">
         {messages?.map((m) => (
@@ -125,7 +234,7 @@ function ChatPanel({ neighborId, onBack }: { neighborId: string; onBack: () => v
                 <button onClick={() => setShowTranslation(showTranslation === m.id ? null : m.id)}
                   className="flex items-center gap-1 mt-1 text-blue-400 text-xs"
                 >
-                  <Globe className="w-3 h-3" /> {showTranslation === m.id ? "Hide translation" : "See translation"}
+                  <Globe className="w-3 h-3" /> {showTranslation === m.id ? "Hide" : "Translate"}
                 </button>
               )}
               {showTranslation === m.id && m.translated && (
@@ -152,10 +261,24 @@ function ChatPanel({ neighborId, onBack }: { neighborId: string; onBack: () => v
   );
 }
 
-function ActivitiesPanel({ onBack }: { onBack: () => void }) {
-  const { data: activities } = useActivities();
+function ActivitiesPanel({
+  onBack, userProfile, userLocation,
+}: {
+  onBack: () => void;
+  userProfile: UserChatbotProfile | null | undefined;
+  userLocation: GeoLocation | null | undefined;
+}) {
+  const { data: aiActivities, isLoading: aiLoading } = useAIActivities(
+    userProfile ?? null,
+    userLocation ? { lat: userLocation.lat, lng: userLocation.lng, displayName: userLocation.displayName } : null
+  );
+  const { data: mockActivities } = useActivities();
   const [suggested, setSuggested] = useState<string | null>(null);
-  const categoryColor: Record<string, string> = { Wellness: "#22c55e", Arts: "#a855f7", Food: "#f97316", Fitness: "#ef4444", Education: "#3b82f6" };
+
+  const activities = (userProfile && aiActivities && aiActivities.length > 0)
+    ? aiActivities
+    : (mockActivities ?? []);
+  const isLoading = userProfile ? aiLoading : false;
 
   return (
     <Panel>
@@ -163,54 +286,87 @@ function ActivitiesPanel({ onBack }: { onBack: () => void }) {
         <button onClick={onBack} className="text-white/60 hover:text-white"><ChevronLeft className="w-5 h-5" /></button>
         <Sparkles className="w-5 h-5 text-yellow-400" />
         <h3 className="text-white font-display text-lg">Activity Suggestor</h3>
+        {userProfile && <Brain className="w-4 h-4 text-violet-400 ml-auto" />}
       </div>
+
+      {!userProfile && <NoProfileBanner />}
+
       <div className="flex-1 overflow-y-auto p-4 space-y-3 custom-scrollbar">
-        <p className="text-white/40 text-xs uppercase tracking-widest font-sans mb-2">AI-picked for you</p>
-        {activities?.map((a, i) => {
-          const color = categoryColor[a.category ?? ""] ?? "#ffffff";
-          return (
-            <motion.div key={a.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.07 }}
-              className="rounded-xl border border-white/10 bg-black/40 p-4"
-            >
-              <div className="flex items-start justify-between gap-3 mb-3">
-                <div>
-                  <span className="text-xs px-2 py-0.5 rounded-full font-mono" style={{ color, background: `${color}15`, border: `1px solid ${color}30` }}>{a.category}</span>
-                  <h4 className="text-white font-display text-base mt-1">{a.name}</h4>
-                  <p className="text-white/50 text-xs font-sans mt-0.5">{a.description}</p>
-                </div>
+        {isLoading && <AILoadingCard message="AI is finding activities tailored to your culture & interests…" />}
+
+        {!isLoading && (
+          <>
+            {userProfile && (
+              <div className="flex items-center gap-2 mb-1">
+                <Activity className="w-3 h-3 text-violet-400" />
+                <p className="text-violet-300/70 text-xs font-mono uppercase tracking-widest">
+                  Personalised for {userProfile.culturalBackground ?? "you"}
+                </p>
               </div>
-              <div className="flex items-center gap-3 text-xs text-white/40 mb-3">
-                <span>📅 {a.time}</span>
-                <span>⭐ {a.rating}</span>
-              </div>
-              <div className="flex gap-2">
-                <CyberButton variant="ghost" onClick={() => setSuggested(a.id)} className="flex-1 text-xs border-white/20 hover:border-white/40">
-                  <MessageCircle className="w-3.5 h-3.5 mr-1.5 inline" /> Want to go together?
-                </CyberButton>
-                <CyberButton variant="ghost" className="flex-1 text-xs border-white/20 hover:border-white/40">
-                  <Calendar className="w-3.5 h-3.5 mr-1.5 inline" /> Make Event
-                </CyberButton>
-              </div>
-              {suggested === a.id && (
-                <motion.p initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }}
-                  className="text-green-400 text-xs mt-2 pt-2 border-t border-white/10"
+            )}
+            {!userProfile && (
+              <p className="text-white/40 text-xs uppercase tracking-widest font-sans mb-2">AI-picked for you</p>
+            )}
+
+            {activities.map((a, i) => {
+              const color = CATEGORY_COLOR[a.category ?? ""] ?? "#ffffff";
+              const aiA = a as AIActivity;
+              return (
+                <motion.div key={a.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.07 }}
+                  className="rounded-xl border border-white/10 bg-black/40 p-4"
                 >
-                  ✓ Intro message pre-filled and ready to send!
-                </motion.p>
-              )}
-            </motion.div>
-          );
-        })}
+                  <div className="flex items-start justify-between gap-3 mb-2">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap mb-1">
+                        {aiA.emoji && <span className="text-lg">{aiA.emoji}</span>}
+                        <span className="text-xs px-2 py-0.5 rounded-full font-mono" style={{ color, background: `${color}15`, border: `1px solid ${color}30` }}>{a.category}</span>
+                      </div>
+                      <h4 className="text-white font-display text-base">{a.name}</h4>
+                      <p className="text-white/50 text-xs font-sans mt-0.5 leading-relaxed">{a.description}</p>
+                      {aiA.culturalNote && (
+                        <p className="text-violet-300/70 text-xs font-sans mt-1.5 italic border-l-2 border-violet-500/40 pl-2">
+                          {aiA.culturalNote}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3 text-xs text-white/40 mb-3">
+                    <span>📅 {a.time}</span>
+                    <span>⭐ {a.rating}</span>
+                  </div>
+                  <div className="flex gap-2">
+                    <CyberButton variant="ghost" onClick={() => setSuggested(a.id)} className="flex-1 text-xs border-white/20 hover:border-white/40">
+                      <MessageCircle className="w-3.5 h-3.5 mr-1.5 inline" /> Go together?
+                    </CyberButton>
+                    <CyberButton variant="ghost" className="flex-1 text-xs border-white/20 hover:border-white/40">
+                      <Calendar className="w-3.5 h-3.5 mr-1.5 inline" /> Make Event
+                    </CyberButton>
+                  </div>
+                  {suggested === a.id && (
+                    <motion.p initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }}
+                      className="text-green-400 text-xs mt-2 pt-2 border-t border-white/10"
+                    >
+                      ✓ Intro message pre-filled and ready to send!
+                    </motion.p>
+                  )}
+                </motion.div>
+              );
+            })}
+          </>
+        )}
       </div>
     </Panel>
   );
 }
 
-export function Connect({ onBack }: Props) {
+export function Connect({ onBack, userProfile, userLocation }: Props) {
   const [sub, setSub] = useState<SubView>("menu");
-  const [chatId, setChatId] = useState<string>("");
+  const [activeChatNeighbor, setActiveChatNeighbor] = useState<AINeighbor | null>(null);
 
-  const openChat = (id: string) => { setChatId(id); setSub("chat"); };
+  const openChat = (neighbor: AINeighbor) => {
+    setActiveChatNeighbor(neighbor);
+    setSub("chat");
+  };
 
   return (
     <>
@@ -233,6 +389,11 @@ export function Connect({ onBack }: Props) {
                   <h2 className="text-2xl font-display text-white neon-text">Connect</h2>
                   <p className="text-white/40 text-xs uppercase tracking-widest">Meet your neighbours</p>
                 </div>
+                {userProfile && (
+                  <div className="ml-auto flex items-center gap-1.5 text-violet-300 text-xs bg-violet-500/10 border border-violet-500/30 px-3 py-1 rounded-full">
+                    <Brain className="w-3 h-3" /> AI-personalised
+                  </div>
+                )}
               </div>
               <div className="grid grid-cols-3 gap-3">
                 {[
@@ -256,10 +417,43 @@ export function Connect({ onBack }: Props) {
             </div>
           </motion.div>
         )}
-        {sub === "matches" && <MatchesPanel key="matches" onBack={() => setSub("menu")} onChat={openChat} />}
-        {sub === "messages" && <MessagesPanel key="messages" onBack={() => setSub("menu")} onChat={openChat} />}
-        {sub === "chat" && <ChatPanel key={`chat-${chatId}`} neighborId={chatId} onBack={() => setSub("messages")} />}
-        {sub === "activities" && <ActivitiesPanel key="activities" onBack={() => setSub("menu")} />}
+
+        {sub === "matches" && (
+          <MatchesPanel
+            key="matches"
+            onBack={() => setSub("menu")}
+            onChat={openChat}
+            userProfile={userProfile}
+            userLocation={userLocation}
+          />
+        )}
+
+        {sub === "messages" && (
+          <MessagesPanel
+            key="messages"
+            onBack={() => setSub("menu")}
+            onChat={openChat}
+            userProfile={userProfile}
+            userLocation={userLocation}
+          />
+        )}
+
+        {sub === "chat" && activeChatNeighbor && (
+          <ChatPanel
+            key={`chat-${activeChatNeighbor.id}`}
+            neighbor={activeChatNeighbor}
+            onBack={() => setSub("messages")}
+          />
+        )}
+
+        {sub === "activities" && (
+          <ActivitiesPanel
+            key="activities"
+            onBack={() => setSub("menu")}
+            userProfile={userProfile}
+            userLocation={userLocation}
+          />
+        )}
       </AnimatePresence>
     </>
   );

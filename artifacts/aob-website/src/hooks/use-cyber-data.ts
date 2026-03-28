@@ -1,5 +1,37 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
 
+export interface UserChatbotProfile {
+  name?: string;
+  interests?: string;
+  lifeStage?: string;
+  vibe?: string;
+  culturalBackground?: string;
+  passions?: string;
+}
+
+export interface AINeighbor {
+  id: string;
+  name: string;
+  age: number;
+  match: number;
+  desc: string;
+  culturalBackground?: string;
+  tags?: string[];
+  avatar?: string;
+  position?: [number, number, number];
+}
+
+export interface AIActivity {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  time: string;
+  rating: number;
+  culturalNote?: string;
+  emoji?: string;
+}
+
 export interface Neighbor {
   id: string;
   name: string;
@@ -207,4 +239,40 @@ export function useSendMessage() {
 }
 export function useReportDanger() {
   return useMutation({ mutationFn: async (r: { label: string; severity: string; lat: number; lng: number }) => { await new Promise((x) => setTimeout(x, 500)); return { success: true, id: `d${Date.now()}`, ...r }; } });
+}
+
+export function useAIMatches(profile: UserChatbotProfile | null, location: { lat?: number; lng?: number; displayName?: string } | null) {
+  return useQuery({
+    queryKey: ["ai-matches", JSON.stringify(profile), location?.displayName],
+    queryFn: async (): Promise<AINeighbor[]> => {
+      const res = await fetch("/api/ai-matches", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profile, location }),
+      });
+      if (!res.ok) throw new Error("Failed to generate matches");
+      const data = await res.json();
+      return (data.neighbors ?? []).map((n: AINeighbor, i: number) => ({ ...n, id: n.id ?? `an${i}`, avatar: "" }));
+    },
+    enabled: !!profile,
+    staleTime: 10 * 60 * 1000,
+  });
+}
+
+export function useAIActivities(profile: UserChatbotProfile | null, location: { lat?: number; lng?: number; displayName?: string } | null) {
+  return useQuery({
+    queryKey: ["ai-activities", JSON.stringify(profile), location?.displayName],
+    queryFn: async (): Promise<AIActivity[]> => {
+      const res = await fetch("/api/ai-activities", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profile, location }),
+      });
+      if (!res.ok) throw new Error("Failed to generate activities");
+      const data = await res.json();
+      return (data.activities ?? []).map((a: AIActivity, i: number) => ({ ...a, id: a.id ?? `aa${i}` }));
+    },
+    enabled: !!profile,
+    staleTime: 10 * 60 * 1000,
+  });
 }
