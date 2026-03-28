@@ -31,6 +31,7 @@ import { NeighbourhoodWatch } from "@/components/screens/NeighbourhoodWatch";
 import { EditProfile } from "@/components/screens/EditProfile";
 
 import type { GeoLocation } from "@/hooks/use-geocode";
+import { useAIMatches, useAIActivities, type UserChatbotProfile } from "@/hooks/use-cyber-data";
 
 type View = "auth" | "splash" | "signup" | "profile-setup" | "dashboard" | "safety" | "connect" | "belong" | "watch" | "edit-profile";
 
@@ -59,6 +60,7 @@ export default function Home() {
   const [overlayRoutes, setOverlayRoutes] = useState<RouteData[]>([]);
   const [crosshairMode, setCrosshairMode] = useState(false);
   const [reportPin, setReportPin] = useState<{ lat: number; lng: number } | null>(null);
+  const [activityPin, setActivityPin] = useState<MarkerData | null>(null);
   const mapClickHandlerRef = useRef<((lat: number, lng: number) => void) | null>(null);
 
   const handleMapOverlay = useCallback((markers: MarkerData[], routes: RouteData[]) => {
@@ -76,6 +78,12 @@ export default function Home() {
     setReportPin({ lat, lng }); // immediately highlight the clicked point
     mapClickHandlerRef.current?.(lat, lng);
   }, []);
+
+  // Prefetch AI data in background as soon as profile is ready — so Connect loads instantly
+  const aiProfile = chatbotAnswers ? { ...chatbotAnswers, name: profile.name } : null;
+  const aiLoc = location ? { lat: location.lat, lng: location.lng, displayName: location.displayName } : null;
+  useAIMatches(aiProfile, aiLoc);
+  useAIActivities(aiProfile, aiLoc);
 
   const center: [number, number] = location
     ? [location.lat, location.lng]
@@ -124,6 +132,7 @@ export default function Home() {
                 type: "report-pin" as const,
                 label: "Danger Report",
               }] : []),
+              ...(activityPin ? [activityPin] : []),
             ]}
             routes={overlayRoutes}
             animate={true}
@@ -197,9 +206,10 @@ export default function Home() {
         {view === "connect" && (
           <Connect
             key="connect"
-            onBack={() => setView("dashboard")}
+            onBack={() => { setActivityPin(null); setView("dashboard"); }}
             userProfile={chatbotAnswers ? { ...chatbotAnswers, name: profile.name } : null}
             userLocation={location}
+            onActivityHighlight={setActivityPin}
           />
         )}
 

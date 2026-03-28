@@ -24,41 +24,16 @@ router.post("/ai-matches", async (req, res) => {
 
     const city = location?.displayName ?? "a city";
 
-    const prompt = `You are generating AI-matched neighbour profiles for a community app.
-
-The user lives in: ${city}
-
-User profile:
-- Name: ${profile.name || "Anonymous"}
-- Interests: ${profile.interests || "general interests"}
-- Life stage: ${profile.lifeStage || "not specified"}
-- Personality: ${profile.vibe || "friendly"}
-- Cultural background: ${profile.culturalBackground || "mixed / not specified"}
-- Hobbies & passions: ${profile.passions || "various"}
-
-Generate exactly 5 neighbour profiles that would be good AI matches. 
-Make them feel like real people living nearby. Include cultural diversity but ensure meaningful compatibility points.
-If the user has a specific cultural background, include 1-2 matches from similar backgrounds and the rest from complementary ones.
-Consider: shared interests, life stage compatibility, personality fit, and potential for genuine friendship.
-
-Respond ONLY with a valid JSON array. No markdown, no explanation. Example format:
-[
-  {
-    "id": "n1",
-    "name": "Anika Sharma",
-    "age": 28,
-    "match": 92,
-    "desc": "Bharatanatyam dancer and food blogger who loves hosting dinner parties. Works in UX design.",
-    "culturalBackground": "South Asian",
-    "tags": ["Dance", "Food", "Design"]
-  }
-]
-
-Return exactly 5 profiles as a JSON array.`;
+    const prompt = `Generate 5 neighbour match profiles for a community app. City: ${city}.
+User: ${profile.name||"?"}, interests: ${profile.interests||"?"}, life stage: ${profile.lifeStage||"?"}, vibe: ${profile.vibe||"friendly"}, culture: ${profile.culturalBackground||"mixed"}, passions: ${profile.passions||"?"}.
+Match on shared interests, culture, life stage. 1-2 same-culture matches, rest complementary.
+Respond ONLY with a JSON array, no markdown:
+[{"id":"n1","name":"...","age":28,"match":92,"desc":"one sentence bio","culturalBackground":"...","tags":["tag1","tag2"]}]
+Return exactly 5 items.`;
 
     const response = await openai.chat.completions.create({
-      model: "gpt-5-mini",
-      max_completion_tokens: 1500,
+      model: "gpt-5-nano",
+      max_completion_tokens: 8192,
       messages: [{ role: "user", content: prompt }],
     });
 

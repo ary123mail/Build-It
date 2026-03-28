@@ -11,6 +11,7 @@ import {
   type AINeighbor, type AIActivity, type UserChatbotProfile,
 } from "@/hooks/use-cyber-data";
 import type { GeoLocation } from "@/hooks/use-geocode";
+import type { MarkerData } from "@/components/map/MapView";
 
 type SubView = "menu" | "matches" | "messages" | "chat" | "activities";
 
@@ -18,6 +19,7 @@ interface Props {
   onBack: () => void;
   userProfile?: UserChatbotProfile | null;
   userLocation?: GeoLocation | null;
+  onActivityHighlight?: (marker: MarkerData | null) => void;
 }
 
 function Panel({ children }: { children: React.ReactNode }) {
@@ -44,6 +46,15 @@ const CATEGORY_COLOR: Record<string, string> = {
   "Education": "#3b82f6",
 };
 
+const CATEGORY_EMOJI: Record<string, string> = {
+  "Dance & Arts": "🎭",
+  "Food & Cooking": "🍳",
+  "Fitness & Wellness": "🏃",
+  "Learning": "📚",
+  "Social": "☕",
+  "Music": "🎵",
+};
+
 function AILoadingCard({ message }: { message: string }) {
   return (
     <div className="flex flex-col items-center justify-center h-48 gap-4">
@@ -65,6 +76,80 @@ function NoProfileBanner() {
       </p>
     </div>
   );
+}
+
+function makeGoogleCalendarUrl(
+  activity: AIActivity,
+  city: string | undefined,
+): string {
+  const DAY_MAP: Record<string, number> = {
+    Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6,
+  };
+
+  const timeStr = activity.time ?? "";
+  const dayMatch = timeStr.match(/^(Sun|Mon|Tue|Wed|Thu|Fri|Sat)/);
+  const timeMatch = timeStr.match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
+
+  const now = new Date();
+  let start = new Date(now);
+  start.setSeconds(0);
+  start.setMilliseconds(0);
+
+  if (dayMatch) {
+    const targetDay = DAY_MAP[dayMatch[1]];
+    const currentDay = now.getDay();
+    let daysUntil = (targetDay - currentDay + 7) % 7;
+    if (daysUntil === 0) daysUntil = 7;
+    start.setDate(now.getDate() + daysUntil);
+  } else {
+    start.setDate(now.getDate() + 1);
+  }
+
+  if (timeMatch) {
+    let hours = parseInt(timeMatch[1], 10);
+    const mins = parseInt(timeMatch[2], 10);
+    const meridiem = timeMatch[3].toUpperCase();
+    if (meridiem === "PM" && hours !== 12) hours += 12;
+    if (meridiem === "AM" && hours === 12) hours = 0;
+    start.setHours(hours, mins, 0, 0);
+  } else {
+    start.setHours(18, 0, 0, 0);
+  }
+
+  const end = new Date(start.getTime() + 60 * 60 * 1000);
+
+  const fmt = (d: Date) =>
+    d.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
+
+  const params = new URLSearchParams({
+    action: "TEMPLATE",
+    text: `${activity.emoji ?? ""} ${activity.name}`.trim(),
+    dates: `${fmt(start)}/${fmt(end)}`,
+    details: [activity.description, activity.culturalNote].filter(Boolean).join("\n\n"),
+    location: city ? `${city} Community Centre` : "Local Community Centre",
+  });
+
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
+function activityPin(
+  activity: AIActivity,
+  index: number,
+  userLocation: GeoLocation | null | undefined,
+): MarkerData {
+  const base = userLocation ?? { lat: 40.7128, lng: -74.006 };
+  const seed = index + (activity.id?.charCodeAt(0) ?? 0) % 5;
+  const angle = (seed / 6) * 2 * Math.PI;
+  const dist = 0.004 + (seed % 3) * 0.002;
+  return {
+    id: `activity-pin-${activity.id}`,
+    lat: base.lat + Math.sin(angle) * dist,
+    lng: base.lng + Math.cos(angle) * dist,
+    type: "activity",
+    label: `${activity.emoji ?? ""} ${activity.name}`.trim(),
+    color: CATEGORY_COLOR[activity.category ?? ""] ?? "#a855f7",
+    emoji: activity.emoji ?? CATEGORY_EMOJI[activity.category ?? ""] ?? "📍",
+  };
 }
 
 function MatchesPanel({
@@ -120,9 +205,9 @@ function MatchesPanel({
                     <Percent className="w-3 h-3" />{n.match}% match
                   </span>
                 </div>
-                {n.culturalBackground && (
+                {(n as AINeighbor).culturalBackground && (
                   <span className="inline-block mt-1 text-xs px-2 py-0.5 rounded-full bg-violet-500/10 border border-violet-500/30 text-violet-300">
-                    {n.culturalBackground}
+                    {(n as AINeighbor).culturalBackground}
                   </span>
                 )}
                 <p className="text-white/50 text-xs mt-1 leading-relaxed">{n.desc}</p>
@@ -262,28 +347,47 @@ function ChatPanel({ neighbor, onBack }: { neighbor: AINeighbor; onBack: () => v
 }
 
 function ActivitiesPanel({
-  onBack, userProfile, userLocation,
+  onBack, userProfile, userLocation, onActivityHighlight,
 }: {
   onBack: () => void;
   userProfile: UserChatbotProfile | null | undefined;
   userLocation: GeoLocation | null | undefined;
+  onActivityHighlight?: (marker: MarkerData | null) => void;
 }) {
   const { data: aiActivities, isLoading: aiLoading } = useAIActivities(
     userProfile ?? null,
     userLocation ? { lat: userLocation.lat, lng: userLocation.lng, displayName: userLocation.displayName } : null
   );
   const { data: mockActivities } = useActivities();
-  const [suggested, setSuggested] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [goingTogether, setGoingTogether] = useState<string | null>(null);
 
-  const activities = (userProfile && aiActivities && aiActivities.length > 0)
-    ? aiActivities
-    : (mockActivities ?? []);
-  const isLoading = userProfile ? aiLoading : false;
+  // Show mock activities immediately while AI personalises in background
+  const isAIReady = userProfile && aiActivities && aiActivities.length > 0;
+  const activities = isAIReady ? aiActivities! : (mockActivities ?? []);
+  const isPersonalising = userProfile && aiLoading && !isAIReady;
+
+  const handleCardClick = (a: AIActivity, index: number) => {
+    const newId = activeId === a.id ? null : a.id;
+    setActiveId(newId);
+    if (newId) {
+      onActivityHighlight?.(activityPin(a, index, userLocation));
+    } else {
+      onActivityHighlight?.(null);
+    }
+  };
+
+  const handleMakeEvent = (a: AIActivity) => {
+    const url = makeGoogleCalendarUrl(a, userLocation?.displayName);
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
 
   return (
     <Panel>
       <div className="p-4 border-b border-white/10 flex items-center gap-3">
-        <button onClick={onBack} className="text-white/60 hover:text-white"><ChevronLeft className="w-5 h-5" /></button>
+        <button onClick={() => { onActivityHighlight?.(null); onBack(); }} className="text-white/60 hover:text-white">
+          <ChevronLeft className="w-5 h-5" />
+        </button>
         <Sparkles className="w-5 h-5 text-yellow-400" />
         <h3 className="text-white font-display text-lg">Activity Suggestor</h3>
         {userProfile && <Brain className="w-4 h-4 text-violet-400 ml-auto" />}
@@ -292,37 +396,62 @@ function ActivitiesPanel({
       {!userProfile && <NoProfileBanner />}
 
       <div className="flex-1 overflow-y-auto p-4 space-y-3 custom-scrollbar">
-        {isLoading && <AILoadingCard message="AI is finding activities tailored to your culture & interests…" />}
-
-        {!isLoading && (
-          <>
-            {userProfile && (
-              <div className="flex items-center gap-2 mb-1">
-                <Activity className="w-3 h-3 text-violet-400" />
-                <p className="text-violet-300/70 text-xs font-mono uppercase tracking-widest">
-                  Personalised for {userProfile.culturalBackground ?? "you"}
-                </p>
-              </div>
-            )}
-            {!userProfile && (
-              <p className="text-white/40 text-xs uppercase tracking-widest font-sans mb-2">AI-picked for you</p>
-            )}
+        {/* Always show activities immediately; show personalising badge while AI loads */}
+        <>
+          {isPersonalising && (
+            <div className="flex items-center gap-2 mb-1 px-1">
+              <div className="w-3 h-3 rounded-full border border-violet-400/60 border-t-violet-400 animate-spin flex-shrink-0" />
+              <p className="text-violet-300/60 text-xs font-mono uppercase tracking-widest">
+                AI personalising for {userProfile?.culturalBackground ?? "you"}…
+              </p>
+            </div>
+          )}
+          {isAIReady && (
+            <div className="flex items-center gap-2 mb-1 px-1">
+              <Activity className="w-3 h-3 text-violet-400" />
+              <p className="text-violet-300/70 text-xs font-mono uppercase tracking-widest">
+                Personalised for {userProfile?.culturalBackground ?? "you"}
+              </p>
+            </div>
+          )}
+          {!userProfile && (
+            <p className="text-white/40 text-xs uppercase tracking-widest font-sans mb-2">AI-picked for you</p>
+          )}
 
             {activities.map((a, i) => {
-              const color = CATEGORY_COLOR[a.category ?? ""] ?? "#ffffff";
               const aiA = a as AIActivity;
+              const color = CATEGORY_COLOR[aiA.category ?? ""] ?? "#ffffff";
+              const isActive = activeId === a.id;
+
               return (
-                <motion.div key={a.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.07 }}
-                  className="rounded-xl border border-white/10 bg-black/40 p-4"
+                <motion.div
+                  key={a.id}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: i * 0.07 }}
+                  onClick={() => handleCardClick(aiA, i)}
+                  className={`rounded-xl border bg-black/40 p-4 cursor-pointer transition-all duration-200 ${
+                    isActive
+                      ? "border-[2px] shadow-lg"
+                      : "border-white/10 hover:border-white/25"
+                  }`}
+                  style={isActive ? { borderColor: color, boxShadow: `0 0 18px ${color}35` } : {}}
                 >
                   <div className="flex items-start justify-between gap-3 mb-2">
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap mb-1">
                         {aiA.emoji && <span className="text-lg">{aiA.emoji}</span>}
-                        <span className="text-xs px-2 py-0.5 rounded-full font-mono" style={{ color, background: `${color}15`, border: `1px solid ${color}30` }}>{a.category}</span>
+                        <span className="text-xs px-2 py-0.5 rounded-full font-mono" style={{ color, background: `${color}15`, border: `1px solid ${color}30` }}>
+                          {aiA.category}
+                        </span>
+                        {isActive && (
+                          <span className="flex items-center gap-1 text-xs text-emerald-400">
+                            <MapPin className="w-3 h-3" /> on map
+                          </span>
+                        )}
                       </div>
-                      <h4 className="text-white font-display text-base">{a.name}</h4>
-                      <p className="text-white/50 text-xs font-sans mt-0.5 leading-relaxed">{a.description}</p>
+                      <h4 className="text-white font-display text-base">{aiA.name}</h4>
+                      <p className="text-white/50 text-xs font-sans mt-0.5 leading-relaxed">{aiA.description}</p>
                       {aiA.culturalNote && (
                         <p className="text-violet-300/70 text-xs font-sans mt-1.5 italic border-l-2 border-violet-500/40 pl-2">
                           {aiA.culturalNote}
@@ -330,20 +459,33 @@ function ActivitiesPanel({
                       )}
                     </div>
                   </div>
+
                   <div className="flex items-center gap-3 text-xs text-white/40 mb-3">
-                    <span>📅 {a.time}</span>
-                    <span>⭐ {a.rating}</span>
+                    <span>📅 {aiA.time}</span>
+                    <span>⭐ {aiA.rating}</span>
                   </div>
-                  <div className="flex gap-2">
-                    <CyberButton variant="ghost" onClick={() => setSuggested(a.id)} className="flex-1 text-xs border-white/20 hover:border-white/40">
+
+                  <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
+                    <CyberButton
+                      variant="ghost"
+                      onClick={() => setGoingTogether(goingTogether === a.id ? null : a.id)}
+                      className="flex-1 text-xs border-white/20 hover:border-white/40"
+                    >
                       <MessageCircle className="w-3.5 h-3.5 mr-1.5 inline" /> Go together?
                     </CyberButton>
-                    <CyberButton variant="ghost" className="flex-1 text-xs border-white/20 hover:border-white/40">
+                    <CyberButton
+                      variant="ghost"
+                      onClick={() => handleMakeEvent(aiA)}
+                      className="flex-1 text-xs border-white/20 hover:border-emerald-500/60 hover:text-emerald-400"
+                    >
                       <Calendar className="w-3.5 h-3.5 mr-1.5 inline" /> Make Event
                     </CyberButton>
                   </div>
-                  {suggested === a.id && (
-                    <motion.p initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }}
+
+                  {goingTogether === a.id && (
+                    <motion.p
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: "auto" }}
                       className="text-green-400 text-xs mt-2 pt-2 border-t border-white/10"
                     >
                       ✓ Intro message pre-filled and ready to send!
@@ -353,13 +495,12 @@ function ActivitiesPanel({
               );
             })}
           </>
-        )}
       </div>
     </Panel>
   );
 }
 
-export function Connect({ onBack, userProfile, userLocation }: Props) {
+export function Connect({ onBack, userProfile, userLocation, onActivityHighlight }: Props) {
   const [sub, setSub] = useState<SubView>("menu");
   const [activeChatNeighbor, setActiveChatNeighbor] = useState<AINeighbor | null>(null);
 
@@ -452,6 +593,7 @@ export function Connect({ onBack, userProfile, userLocation }: Props) {
             onBack={() => setSub("menu")}
             userProfile={userProfile}
             userLocation={userLocation}
+            onActivityHighlight={onActivityHighlight}
           />
         )}
       </AnimatePresence>
