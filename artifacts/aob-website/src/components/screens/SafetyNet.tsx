@@ -210,6 +210,12 @@ function DangerMapPanel({
             <AlertTriangle className="w-3.5 h-3.5 text-red-400" />
             <span className="text-red-400/80">Registered Offenders Nearby</span>
           </p>
+          <div className="rounded-xl px-3 py-2 mb-3 bg-yellow-500/5 border border-yellow-500/20 flex items-start gap-2">
+            <AlertCircle className="w-3.5 h-3.5 text-yellow-500/60 flex-shrink-0 mt-0.5" />
+            <p className="text-yellow-400/60 text-xs font-sans leading-relaxed">
+              Demo data only — not from a real registry. A live app would connect to NSOPW.gov or state-level APIs.
+            </p>
+          </div>
           <div className="space-y-2">
             {MOCK_OFFENDERS.map((o, i) => (
               <div

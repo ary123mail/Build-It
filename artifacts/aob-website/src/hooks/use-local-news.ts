@@ -6,12 +6,12 @@ export interface LocalNewsItem {
   url: string;
   source: string;
   seenDate: string;
-  image?: string;
+  section?: string;
   lat: number;
   lng: number;
 }
 
-/** Deterministic [-0.5, 0.5) offset based on a string so markers don't jump on re-render */
+/** Deterministic [-0.5, 0.5) offset so markers don't jump on re-render */
 function deterministicOffset(str: string, seed: number): number {
   let h = seed * 2654435761;
   for (let i = 0; i < str.length; i++) {
@@ -37,13 +37,9 @@ function extractCity(displayName: string): string {
 }
 
 function formatDate(raw: string): string {
-  // GDELT format: 20240315T120000Z
   try {
-    const s = raw.replace(/T(\d{6})Z$/, "");
-    const d = new Date(
-      `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`
-    );
-    return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    const d = new Date(raw);
+    return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   } catch {
     return "Recent";
   }
@@ -54,32 +50,57 @@ async function fetchLocalNews(
   lat: number,
   lng: number
 ): Promise<LocalNewsItem[]> {
-  const safetyTerms =
-    "(crime OR shooting OR arrest OR fire OR accident OR violence OR theft OR assault OR emergency OR alert OR incident OR police OR suspect OR robbery OR murder OR stabbing OR flood OR storm)";
-  const q = encodeURIComponent(`"${city}" ${safetyTerms}`);
+  const safetyTerms = "crime OR shooting OR arrest OR fire OR accident OR violence OR theft OR assault OR emergency OR incident OR robbery OR murder OR police OR suspect OR flood OR storm OR disaster OR attack OR drug";
+  const q = encodeURIComponent(`"${city}" AND (${safetyTerms})`);
+
   const url =
-    `https://api.gdeltproject.org/api/v2/doc/doc` +
-    `?query=${q}&mode=artlist&maxrecords=15&format=json` +
-    `&SOURCECOUNTRY=US&SOURCELANG=English&sort=date`;
+    `https://content.guardianapis.com/search` +
+    `?q=${q}` +
+    `&section=us-news` +
+    `&show-fields=thumbnail,shortUrl` +
+    `&page-size=15` +
+    `&order-by=newest` +
+    `&api-key=test`;
 
   const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
-  if (!res.ok) throw new Error("GDELT fetch failed");
+  if (!res.ok) throw new Error(`Guardian API error ${res.status}`);
 
   const data = await res.json();
-  const articles: Array<Record<string, string>> = data.articles ?? [];
+  const results: Array<Record<string, unknown>> = data?.response?.results ?? [];
 
-  return articles.slice(0, 12).map((a, i) => {
-    const key = a.url ?? String(i);
+  if (results.length === 0) {
+    // Fall back: search just the state/country level
+    const fallbackQ = encodeURIComponent(safetyTerms);
+    const fallbackUrl =
+      `https://content.guardianapis.com/search` +
+      `?q=${fallbackQ}` +
+      `&section=us-news` +
+      `&show-fields=thumbnail` +
+      `&page-size=12` +
+      `&order-by=newest` +
+      `&api-key=test`;
+
+    const fb = await fetch(fallbackUrl, { signal: AbortSignal.timeout(8000) });
+    if (fb.ok) {
+      const fbData = await fb.json();
+      results.push(...(fbData?.response?.results ?? []));
+    }
+  }
+
+  return results.slice(0, 12).map((r, i) => {
+    const articleUrl = (r.webUrl as string) ?? "#";
+    const title = (r.webTitle as string) ?? "Local Alert";
+    const key = articleUrl + String(i);
     return {
       id: `news-${i}`,
-      title: a.title ?? "Local Alert",
-      url: a.url ?? "#",
-      source: a.domain ?? "Local News",
-      seenDate: formatDate(a.seendate ?? ""),
-      image: a.socialimage || undefined,
-      // Scatter within ~1.5 miles of user; deterministic so they don't jump
-      lat: lat + deterministicOffset(key, 1) * 0.035,
-      lng: lng + deterministicOffset(key, 2) * 0.045,
+      title,
+      url: articleUrl,
+      source: "The Guardian",
+      seenDate: formatDate((r.webPublicationDate as string) ?? ""),
+      section: (r.sectionName as string) ?? "US News",
+      // Scatter within ~1.5 miles of user; deterministic so markers are stable
+      lat: lat + deterministicOffset(key, 1) * 0.032,
+      lng: lng + deterministicOffset(key, 2) * 0.042,
     };
   });
 }
@@ -94,7 +115,7 @@ export function useLocalNews(
     queryKey: ["local-news", city],
     queryFn: () => fetchLocalNews(city, lat!, lng!),
     enabled: !!city && lat !== null && lng !== null,
-    staleTime: 10 * 60 * 1000, // 10 min
+    staleTime: 10 * 60 * 1000,
     retry: 1,
   });
 }
