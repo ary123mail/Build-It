@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useCallback } from "react";
 import { Canvas } from "@react-three/fiber";
 import { AnimatePresence } from "framer-motion";
 
@@ -16,7 +16,7 @@ function isWebGLAvailable(): boolean {
     return false;
   }
 }
-import { MapView } from "@/components/map/MapView";
+import { MapView, MarkerData, RouteData } from "@/components/map/MapView";
 
 import { AuthOverlay } from "@/components/overlays/AuthOverlay";
 import { SplashOverlay } from "@/components/overlays/SplashOverlay";
@@ -54,6 +54,13 @@ export default function Home() {
     interests: [],
     language: "English",
   });
+  const [overlayMarkers, setOverlayMarkers] = useState<MarkerData[]>([]);
+  const [overlayRoutes, setOverlayRoutes] = useState<RouteData[]>([]);
+
+  const handleMapOverlay = useCallback((markers: MarkerData[], routes: RouteData[]) => {
+    setOverlayMarkers(markers);
+    setOverlayRoutes(routes);
+  }, []);
 
   const center: [number, number] = location
     ? [location.lat, location.lng]
@@ -86,13 +93,17 @@ export default function Home() {
           <MapView
             center={center}
             zoom={view === "safety" ? 15 : 14}
-            markers={location ? [{
-              id: "home",
-              lat: location.lat,
-              lng: location.lng,
-              type: "home",
-              label: profile.zip || "Your Home",
-            }] : []}
+            markers={[
+              ...(location ? [{
+                id: "home",
+                lat: location.lat,
+                lng: location.lng,
+                type: "home" as const,
+                label: profile.zip || "Your Home",
+              }] : []),
+              ...overlayMarkers,
+            ]}
+            routes={overlayRoutes}
             animate={true}
           />
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/30" />
@@ -142,7 +153,15 @@ export default function Home() {
         )}
 
         {view === "safety" && (
-          <SafetyNet key="safety" onBack={() => setView("dashboard")} />
+          <SafetyNet
+            key="safety"
+            onBack={() => {
+              handleMapOverlay([], []);
+              setView("dashboard");
+            }}
+            userLocation={location}
+            onMapOverlay={handleMapOverlay}
+          />
         )}
 
         {view === "connect" && (
