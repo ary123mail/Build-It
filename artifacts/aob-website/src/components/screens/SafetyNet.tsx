@@ -22,6 +22,7 @@ interface Props {
   onBack: () => void;
   userLocation?: GeoLocation | null;
   onMapOverlay?: (markers: MarkerData[], routes: RouteData[]) => void;
+  onCrosshairMode?: (active: boolean, handler?: (lat: number, lng: number) => void) => void;
 }
 
 function Panel({ children }: { children: React.ReactNode }) {
@@ -328,7 +329,7 @@ function EssentialsPanel({
         {userLocation && isLoading && (
           <div className="text-center py-12">
             <Loader2 className="w-8 h-8 text-white/20 mx-auto mb-3 animate-spin" />
-            <p className="text-white/40 text-sm font-sans">Scanning 5 miles around you…</p>
+            <p className="text-white/40 text-sm font-sans">Scanning 2 miles around you…</p>
           </div>
         )}
         {userLocation && isError && (
@@ -383,89 +384,165 @@ function EssentialsPanel({
   );
 }
 
-function ReportPanel({ onBack }: { onBack: () => void }) {
+function ReportPanel({
+  onBack,
+  onCrosshairMode,
+}: {
+  onBack: () => void;
+  onCrosshairMode: (active: boolean, handler?: (lat: number, lng: number) => void) => void;
+}) {
+  const [location, setLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [label, setLabel] = useState("");
   const [severity, setSeverity] = useState<"low" | "medium" | "high">("medium");
   const [submitted, setSubmitted] = useState(false);
   const report = useReportDanger();
 
-  const handleSubmit = async () => {
-    await report.mutateAsync({ label, severity, lat: 40.7128, lng: -74.006 });
-    setSubmitted(true);
-    setTimeout(() => { setSubmitted(false); setLabel(""); }, 2500);
+  const activateCrosshair = () => {
+    onCrosshairMode(true, (lat, lng) => {
+      setLocation({ lat, lng });
+      onCrosshairMode(false);
+    });
   };
+
+  useEffect(() => {
+    activateCrosshair();
+    return () => onCrosshairMode(false);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleCancel = () => {
+    onCrosshairMode(false);
+    onBack();
+  };
+
+  const handleRepin = () => {
+    setLocation(null);
+    activateCrosshair();
+  };
+
+  const handleSubmit = async () => {
+    if (!location) return;
+    await report.mutateAsync({ label, severity, lat: location.lat, lng: location.lng });
+    setSubmitted(true);
+    setTimeout(() => { onBack(); }, 2500);
+  };
+
+  if (submitted) {
+    return (
+      <Panel>
+        <div className="flex flex-col items-center justify-center h-full gap-4 p-8">
+          <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
+            className="flex flex-col items-center gap-4"
+          >
+            <div className="w-16 h-16 rounded-full bg-orange-500/20 border border-orange-500/40 flex items-center justify-center">
+              <AlertTriangle className="w-8 h-8 text-orange-400" />
+            </div>
+            <p className="text-white font-display text-xl">Report Submitted</p>
+            <p className="text-white/50 text-sm text-center font-sans">
+              Your pin has been shared with the community.
+            </p>
+          </motion.div>
+        </div>
+      </Panel>
+    );
+  }
+
+  if (!location) {
+    return (
+      <motion.div
+        key="crosshair-instruction"
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: 20 }}
+        className="absolute bottom-0 left-0 right-0 p-6 z-10"
+      >
+        <div className="max-w-sm mx-auto">
+          <div className="glass-panel-danger rounded-2xl p-6 border border-orange-500/40 text-center backdrop-blur-md">
+            <div className="w-14 h-14 mx-auto mb-4 relative flex items-center justify-center">
+              <div className="absolute inset-0 border-2 border-orange-400/40 rounded-full animate-ping" />
+              <div className="w-10 h-10 relative">
+                <div className="absolute inset-[6px] border-2 border-orange-400 rounded-full" />
+                <div className="absolute top-1/2 left-0 right-0 h-[2px] bg-orange-400 -translate-y-1/2" />
+                <div className="absolute left-1/2 top-0 bottom-0 w-[2px] bg-orange-400 -translate-x-1/2" />
+              </div>
+            </div>
+            <p className="text-white font-display text-lg mb-1">Tap anywhere on the map</p>
+            <p className="text-white/50 text-sm font-sans mb-5">Click to drop your danger pin</p>
+            <button
+              onClick={handleCancel}
+              className="text-white/40 hover:text-white/70 text-xs font-sans transition-colors underline underline-offset-2"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      </motion.div>
+    );
+  }
 
   return (
     <Panel>
       <div className="p-4 border-b border-white/10 flex items-center gap-3">
-        <button onClick={onBack} className="text-white/60 hover:text-white">
+        <button onClick={handleCancel} className="text-white/60 hover:text-white">
           <ChevronLeft className="w-5 h-5" />
         </button>
-        <Plus className="w-5 h-5 text-red-400" />
+        <Plus className="w-5 h-5 text-orange-400" />
         <h3 className="text-white font-display text-lg">Report Danger</h3>
       </div>
-      <div className="flex-1 p-4 space-y-4">
-        {submitted ? (
-          <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
-            className="flex flex-col items-center justify-center h-48 gap-4"
+      <div className="flex-1 p-4 space-y-4 overflow-y-auto custom-scrollbar">
+        <div className="bg-orange-500/10 border border-orange-500/30 rounded-xl px-4 py-3 flex items-center gap-2">
+          <MapPin className="w-4 h-4 text-orange-400 flex-shrink-0" />
+          <span className="text-orange-200 text-xs font-mono flex-1 truncate">
+            {location.lat.toFixed(5)}, {location.lng.toFixed(5)}
+          </span>
+          <button
+            onClick={handleRepin}
+            className="text-orange-400/70 hover:text-orange-400 text-xs font-sans transition-colors underline underline-offset-2 flex-shrink-0"
           >
-            <div className="w-14 h-14 rounded-full bg-red-500/20 border border-red-500/40 flex items-center justify-center">
-              <AlertTriangle className="w-7 h-7 text-red-400" />
-            </div>
-            <p className="text-white font-display text-xl">Report Submitted</p>
-            <p className="text-white/50 text-sm text-center">
-              Your pin has been added to the Danger Map and shared with the community.
-            </p>
-          </motion.div>
-        ) : (
-          <>
-            <div>
-              <label className="text-white/60 text-xs uppercase tracking-widest font-sans block mb-2">What's happening?</label>
-              <input
-                value={label}
-                onChange={(e) => setLabel(e.target.value)}
-                placeholder="e.g. Suspicious activity, accident, flood..."
-                className="w-full bg-black/40 border border-white/20 rounded-xl px-4 py-3 text-white text-sm placeholder:text-white/30 focus:outline-none focus:border-white/50 font-sans"
-              />
-            </div>
-            <div>
-              <label className="text-white/60 text-xs uppercase tracking-widest font-sans block mb-2">Severity</label>
-              <div className="flex gap-2">
-                {(["low", "medium", "high"] as const).map((s) => (
-                  <button
-                    key={s}
-                    onClick={() => setSeverity(s)}
-                    className={`flex-1 py-2 rounded-xl text-xs font-mono uppercase tracking-wider border transition-all ${
-                      severity === s
-                        ? s === "high" ? "border-red-500 text-red-400 bg-red-500/10"
-                          : s === "medium" ? "border-orange-500 text-orange-400 bg-orange-500/10"
-                          : "border-yellow-500 text-yellow-400 bg-yellow-500/10"
-                        : "border-white/10 text-white/40"
-                    }`}
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <label className="text-white/60 text-xs uppercase tracking-widest font-sans block mb-2">Location</label>
-              <div className="bg-black/40 border border-white/20 rounded-xl px-4 py-3 flex items-center gap-2">
-                <MapPin className="w-4 h-4 text-white/40" />
-                <span className="text-white/50 text-sm font-sans">Using your current map position</span>
-              </div>
-            </div>
-            <CyberButton onClick={handleSubmit} disabled={!label.trim() || report.isPending} className="w-full">
-              {report.isPending ? "Submitting..." : "Submit Report"}
-            </CyberButton>
-          </>
-        )}
+            repin
+          </button>
+        </div>
+
+        <div>
+          <label className="text-white/60 text-xs uppercase tracking-widest font-sans block mb-2">What's happening?</label>
+          <input
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+            placeholder="e.g. Suspicious activity, accident, flood..."
+            className="w-full bg-black/40 border border-white/20 rounded-xl px-4 py-3 text-white text-sm placeholder:text-white/30 focus:outline-none focus:border-white/50 font-sans"
+          />
+        </div>
+
+        <div>
+          <label className="text-white/60 text-xs uppercase tracking-widest font-sans block mb-2">Severity</label>
+          <div className="flex gap-2">
+            {(["low", "medium", "high"] as const).map((s) => (
+              <button
+                key={s}
+                onClick={() => setSeverity(s)}
+                className={`flex-1 py-2 rounded-xl text-xs font-mono uppercase tracking-wider border transition-all ${
+                  severity === s
+                    ? s === "high" ? "border-red-500 text-red-400 bg-red-500/10"
+                      : s === "medium" ? "border-orange-500 text-orange-400 bg-orange-500/10"
+                      : "border-yellow-500 text-yellow-400 bg-yellow-500/10"
+                    : "border-white/10 text-white/40"
+                }`}
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <CyberButton onClick={handleSubmit} disabled={!label.trim() || report.isPending} className="w-full">
+          {report.isPending ? "Submitting..." : "Submit Report"}
+        </CyberButton>
       </div>
     </Panel>
   );
 }
 
-export function SafetyNet({ onBack, userLocation, onMapOverlay }: Props) {
+export function SafetyNet({ onBack, userLocation, onMapOverlay, onCrosshairMode }: Props) {
   const [sub, setSub] = useState<SubView>("menu");
 
   function clearOverlay() {
@@ -553,7 +630,11 @@ export function SafetyNet({ onBack, userLocation, onMapOverlay }: Props) {
         )}
 
         {sub === "report" && (
-          <ReportPanel key="report" onBack={handleBack} />
+          <ReportPanel
+            key="report"
+            onBack={handleBack}
+            onCrosshairMode={onCrosshairMode ?? (() => {})}
+          />
         )}
       </AnimatePresence>
     </>

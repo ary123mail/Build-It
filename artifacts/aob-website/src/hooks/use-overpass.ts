@@ -48,7 +48,7 @@ function detectCategory(tags: Record<string, string>): string {
 }
 
 async function fetchOverpassEssentials(lat: number, lng: number): Promise<OverpassEssential[]> {
-  const radius = 8047; // 5 miles in meters
+  const radius = 3219; // 2 miles in meters
   const query = `
 [out:json][timeout:30];
 (

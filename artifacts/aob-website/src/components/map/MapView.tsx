@@ -27,6 +27,8 @@ interface MapViewProps {
   routes?: RouteData[];
   style?: "street" | "satellite";
   animate?: boolean;
+  crosshairMode?: boolean;
+  onMapClick?: (lat: number, lng: number) => void;
 }
 
 function buildMarkerEl(m: MarkerData): HTMLDivElement {
@@ -187,12 +189,16 @@ export function MapView({
   markers = [],
   routes = [],
   animate = true,
+  crosshairMode = false,
+  onMapClick,
 }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<maplibregl.Marker[]>([]);
   const styleLoadedRef = useRef(false);
   const latestRoutesRef = useRef(routes);
+  const onMapClickRef = useRef(onMapClick);
+  useEffect(() => { onMapClickRef.current = onMapClick; }, [onMapClick]);
 
   const mapStyle: maplibregl.StyleSpecification = {
     version: 8,
@@ -330,11 +336,29 @@ export function MapView({
     }
   }, [center, zoom]);
 
+  // Map click handler — uses ref so it always has latest callback
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    const handleClick = (e: maplibregl.MapMouseEvent) => {
+      onMapClickRef.current?.(e.lngLat.lat, e.lngLat.lng);
+    };
+
+    if (crosshairMode) {
+      map.on("click", handleClick);
+    } else {
+      map.off("click", handleClick);
+    }
+
+    return () => { map.off("click", handleClick); };
+  }, [crosshairMode]);
+
   return (
     <div
       ref={containerRef}
       className="absolute inset-0 w-full h-full"
-      style={{ background: "#111" }}
+      style={{ background: "#111", cursor: crosshairMode ? "crosshair" : undefined }}
     />
   );
 }

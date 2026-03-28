@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import { Canvas } from "@react-three/fiber";
 import { AnimatePresence } from "framer-motion";
 
@@ -56,10 +56,21 @@ export default function Home() {
   });
   const [overlayMarkers, setOverlayMarkers] = useState<MarkerData[]>([]);
   const [overlayRoutes, setOverlayRoutes] = useState<RouteData[]>([]);
+  const [crosshairMode, setCrosshairMode] = useState(false);
+  const mapClickHandlerRef = useRef<((lat: number, lng: number) => void) | null>(null);
 
   const handleMapOverlay = useCallback((markers: MarkerData[], routes: RouteData[]) => {
     setOverlayMarkers(markers);
     setOverlayRoutes(routes);
+  }, []);
+
+  const handleCrosshairMode = useCallback((active: boolean, handler?: (lat: number, lng: number) => void) => {
+    setCrosshairMode(active);
+    mapClickHandlerRef.current = handler ?? null;
+  }, []);
+
+  const stableMapClick = useCallback((lat: number, lng: number) => {
+    mapClickHandlerRef.current?.(lat, lng);
   }, []);
 
   const center: [number, number] = location
@@ -105,6 +116,8 @@ export default function Home() {
             ]}
             routes={overlayRoutes}
             animate={true}
+            crosshairMode={crosshairMode}
+            onMapClick={stableMapClick}
           />
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/30" />
         </div>
@@ -157,10 +170,12 @@ export default function Home() {
             key="safety"
             onBack={() => {
               handleMapOverlay([], []);
+              handleCrosshairMode(false);
               setView("dashboard");
             }}
             userLocation={location}
             onMapOverlay={handleMapOverlay}
+            onCrosshairMode={handleCrosshairMode}
           />
         )}
 
