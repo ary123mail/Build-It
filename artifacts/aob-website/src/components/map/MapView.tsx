@@ -6,7 +6,7 @@ interface MarkerData {
   id: string;
   lat: number;
   lng: number;
-  type: "offender" | "neighbor" | "activity" | "user";
+  type: "offender" | "neighbor" | "activity" | "user" | "home";
   label: string;
 }
 
@@ -24,6 +24,7 @@ function markerColor(type: MarkerData["type"]) {
     case "neighbor": return "#22c55e";
     case "activity": return "#3b82f6";
     case "user": return "#ffffff";
+    case "home": return "#22c55e";
   }
 }
 
@@ -114,7 +115,46 @@ export function MapView({ center, zoom = 14, markers = [], style = "street", ani
       const el = document.createElement("div");
       const color = markerColor(m.type);
 
-      if (m.type === "user") {
+      if (m.type === "home") {
+        el.innerHTML = `
+          <div style="display:flex;flex-direction:column;align-items:center;cursor:pointer;">
+            <div style="
+              background: rgba(0,0,0,0.85);
+              color: #22c55e;
+              font-size: 10px;
+              font-weight: 700;
+              letter-spacing: 0.08em;
+              padding: 3px 8px;
+              border-radius: 4px;
+              border: 1px solid #22c55e;
+              white-space: nowrap;
+              backdrop-filter: blur(4px);
+              margin-bottom: 4px;
+            ">${m.label}</div>
+            <div style="
+              width: 36px; height: 36px;
+              background: #22c55e;
+              border-radius: 10px;
+              display: flex; align-items: center; justify-content: center;
+              box-shadow: 0 0 16px rgba(34,197,94,0.7), 0 2px 8px rgba(0,0,0,0.5);
+              border: 2px solid rgba(255,255,255,0.3);
+              animation: homePulse 2s ease-in-out infinite;
+            ">
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+                <polyline points="9 22 9 12 15 12 15 22"/>
+              </svg>
+            </div>
+            <div style="width:2px;height:8px;background:#22c55e;opacity:0.6;"></div>
+          </div>
+          <style>
+            @keyframes homePulse {
+              0%, 100% { box-shadow: 0 0 16px rgba(34,197,94,0.7), 0 2px 8px rgba(0,0,0,0.5); }
+              50% { box-shadow: 0 0 28px rgba(34,197,94,1), 0 2px 8px rgba(0,0,0,0.5); }
+            }
+          </style>
+        `;
+      } else if (m.type === "user") {
         el.innerHTML = `
           <div style="
             width: 20px; height: 20px;

@@ -86,7 +86,13 @@ export default function Home() {
           <MapView
             center={center}
             zoom={view === "safety" ? 15 : 14}
-            markers={[]}
+            markers={location ? [{
+              id: "home",
+              lat: location.lat,
+              lng: location.lng,
+              type: "home",
+              label: profile.zip || "Your Home",
+            }] : []}
             animate={true}
           />
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/30" />
