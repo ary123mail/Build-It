@@ -59,13 +59,14 @@ export default function Home() {
     ? [location.lat, location.lng]
     : DEFAULT_CENTER;
 
-  const isDashboardView = view !== "auth" && view !== "splash" && view !== "signup" && view !== "profile-setup";
+  const isMapView = view === "safety" || view === "connect" || view === "belong" || view === "watch";
+  const isStarryView = view === "splash" || view === "auth" || view === "signup" || view === "dashboard" || view === "edit-profile";
 
   return (
     <div className="relative w-screen h-screen bg-[#0a0a0a] overflow-hidden">
 
-      {/* BACKGROUND LAYER */}
-      {(view === "splash" || view === "auth" || view === "signup") && (
+      {/* BACKGROUND LAYER — starry 3D scene */}
+      {isStarryView && (
         <div className="absolute inset-0 z-0">
           <WebGLErrorBoundary>
             <Canvas shadows dpr={[1, 2]}>
@@ -79,11 +80,12 @@ export default function Home() {
         <div className="absolute inset-0 z-0 bg-[#06060e]" />
       )}
 
-      {isDashboardView && (
+      {/* BACKGROUND LAYER — map for sub-screens */}
+      {isMapView && (
         <div className="absolute inset-0 z-0">
           <MapView
             center={center}
-            zoom={view === "dashboard" ? 13 : view === "safety" ? 15 : 14}
+            zoom={view === "safety" ? 15 : 14}
             markers={[]}
             animate={true}
           />
