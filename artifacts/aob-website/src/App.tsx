@@ -4,6 +4,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
 import Home from "@/pages/Home";
+import { BackgroundMusic } from "@/components/BackgroundMusic";
 import { useEffect } from "react";
 
 const queryClient = new QueryClient();
@@ -27,6 +28,7 @@ function App() {
       <TooltipProvider>
         <Router />
         <Toaster />
+        <BackgroundMusic />
       </TooltipProvider>
     </QueryClientProvider>
   );

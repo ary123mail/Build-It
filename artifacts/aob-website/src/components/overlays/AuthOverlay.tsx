@@ -56,7 +56,7 @@ export function AuthOverlay({ onAuth }: Props) {
           <div className="w-14 h-14 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center mb-4">
             <Home className="w-7 h-7 text-white" />
           </div>
-          <p className="text-white/40 text-xs uppercase tracking-widest font-sans mb-2">Find your people in your new neighborhood</p>
+          <p className="text-white/40 text-xs uppercase tracking-widest font-sans mb-2">Find your true place</p>
           <h1 className="text-3xl font-display text-white neon-text tracking-tight">Welcome Home</h1>
         </div>
 

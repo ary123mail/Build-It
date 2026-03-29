@@ -22,7 +22,7 @@ export function SplashOverlay({ onNext }: { onNext: () => void }) {
             WELCOME<br/>HOME
           </h1>
           <p className="mt-4 text-xl font-sans text-white/80 tracking-widest uppercase">
-            Find your people in your new neighborhood
+            Find your true place
           </p>
         </motion.div>
 
