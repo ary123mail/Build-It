@@ -1,11 +1,14 @@
 import { Switch, Route } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { GoogleOAuthProvider } from "@react-oauth/google";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
 import Home from "@/pages/Home";
 import { BackgroundMusic } from "@/components/BackgroundMusic";
 import { useEffect } from "react";
+
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? "";
 
 const queryClient = new QueryClient();
 
@@ -24,6 +27,7 @@ function App() {
   }, []);
 
   return (
+    <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <Router />
@@ -31,6 +35,7 @@ function App() {
         <BackgroundMusic />
       </TooltipProvider>
     </QueryClientProvider>
+    </GoogleOAuthProvider>
   );
 }
 
