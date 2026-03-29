@@ -14,15 +14,13 @@ router.post("/ai-feed", async (req, res) => {
       location?: { displayName?: string };
     };
 
-    const city = location?.displayName ?? "a city";
+    const city = location?.displayName?.split(",")[0] ?? "London";
 
-    const prompt = `Generate 10 neighbourhood feed posts for ${city}. Make them feel like real, diverse neighbour posts — friendly, casual, authentic.
-Mix categories: Help, Lost & Found, Safety, Local Tips, Community, Market.
-Use culturally diverse author names. Posts under 110 characters each.
-Vary timestamps (5m ago, 23m ago, 1h ago, 2h ago, 4h ago, 8h ago, 1d ago etc) randomly.
-Respond ONLY with a JSON array, no markdown:
+    const prompt = `Write 7 short neighbourhood posts for ${city}. Mix: Help, Safety, "Lost & Found", "Local Tips", Community.
+Use diverse names. Each post under 90 characters. Vary timestamps (5m ago to 6h ago).
+JSON array only, no markdown:
 [{"id":"f1","author":"...","content":"...","timestamp":"12m ago","likes":8,"verified":true,"category":"Help","emoji":"🙏"}]
-Return exactly 10 posts, randomise order of categories.`;
+Return exactly 7 posts.`;
 
     const response = await openai.chat.completions.create({
       model: "gpt-5-nano",
@@ -30,16 +28,21 @@ Return exactly 10 posts, randomise order of categories.`;
       messages: [{ role: "user", content: prompt }],
     });
 
-    const content = response.choices[0]?.message?.content ?? "[]";
-    const jsonMatch = content.match(/\[[\s\S]*\]/);
+    const raw = response.choices[0]?.message?.content ?? "[]";
+    console.log("ai-feed raw:", raw.slice(0, 150));
+
+    const jsonMatch = raw.match(/\[[\s\S]*\]/);
     if (!jsonMatch) {
+      console.error("ai-feed: no JSON array found in:", raw.slice(0, 300));
       res.status(500).json({ error: "Failed to parse AI response" });
       return;
     }
+
     res.json({ posts: JSON.parse(jsonMatch[0]) });
   } catch (err: unknown) {
-    console.error("ai-feed error:", err instanceof Error ? err.message : err);
-    res.status(500).json({ error: "Feed generation failed" });
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error("ai-feed error:", msg);
+    res.status(500).json({ error: "Feed generation failed", detail: msg });
   }
 });
 
