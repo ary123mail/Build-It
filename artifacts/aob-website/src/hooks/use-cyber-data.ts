@@ -120,6 +120,45 @@ export interface CommunityEvent {
   fromActivity?: boolean;
 }
 
+export interface AIGroup {
+  id: string;
+  name: string;
+  description: string;
+  members: number;
+  category: string;
+  aiMatch: number;
+  events?: number;
+  emoji?: string;
+  culturalNote?: string;
+}
+
+export interface LocalEvent {
+  id: string;
+  name: string;
+  description: string;
+  date: string;
+  time: string;
+  location: string;
+  category: string;
+  attendees: number;
+  price?: string;
+  url?: string;
+  emoji?: string;
+  culturalNote?: string;
+  fromActivity?: boolean;
+}
+
+export interface AIFeedPost {
+  id: string;
+  author: string;
+  content: string;
+  timestamp: string;
+  likes: number;
+  verified: boolean;
+  category?: string;
+  emoji?: string;
+}
+
 export interface CommunityReport {
   id: string;
   title: string;
@@ -274,5 +313,59 @@ export function useAIActivities(profile: UserChatbotProfile | null, location: { 
     },
     enabled: !!profile,
     staleTime: 10 * 60 * 1000,
+  });
+}
+
+export function useAIGroups(profile: UserChatbotProfile | null, location: { lat?: number; lng?: number; displayName?: string } | null) {
+  return useQuery({
+    queryKey: ["ai-groups", JSON.stringify(profile), location?.displayName],
+    queryFn: async (): Promise<AIGroup[]> => {
+      const res = await fetch("/api/ai-groups", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profile, location }),
+      });
+      if (!res.ok) throw new Error("Failed to generate groups");
+      const data = await res.json();
+      return (data.groups ?? []).map((g: AIGroup, i: number) => ({ ...g, id: g.id ?? `ag${i}` }));
+    },
+    enabled: !!profile,
+    staleTime: 10 * 60 * 1000,
+  });
+}
+
+export function useLocalEvents(profile: UserChatbotProfile | null, location: { lat?: number; lng?: number; displayName?: string } | null) {
+  return useQuery({
+    queryKey: ["local-events", JSON.stringify(profile), location?.displayName],
+    queryFn: async (): Promise<LocalEvent[]> => {
+      const res = await fetch("/api/local-events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profile, location }),
+      });
+      if (!res.ok) throw new Error("Failed to fetch local events");
+      const data = await res.json();
+      return (data.events ?? []).map((e: LocalEvent, i: number) => ({ ...e, id: e.id ?? `le${i}` }));
+    },
+    enabled: !!profile,
+    staleTime: 10 * 60 * 1000,
+  });
+}
+
+export function useAIFeed(location: { lat?: number; lng?: number; displayName?: string } | null) {
+  return useQuery({
+    queryKey: ["ai-feed", location?.displayName],
+    queryFn: async (): Promise<AIFeedPost[]> => {
+      const res = await fetch("/api/ai-feed", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ location }),
+      });
+      if (!res.ok) throw new Error("Failed to generate feed");
+      const data = await res.json();
+      return (data.posts ?? []).map((p: AIFeedPost, i: number) => ({ ...p, id: p.id ?? `af${i}` }));
+    },
+    enabled: !!location,
+    staleTime: 5 * 60 * 1000,
   });
 }

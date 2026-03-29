@@ -31,7 +31,7 @@ import { NeighbourhoodWatch } from "@/components/screens/NeighbourhoodWatch";
 import { EditProfile } from "@/components/screens/EditProfile";
 
 import type { GeoLocation } from "@/hooks/use-geocode";
-import { useAIMatches, useAIActivities, type UserChatbotProfile } from "@/hooks/use-cyber-data";
+import { useAIMatches, useAIActivities, useAIGroups, useLocalEvents, useAIFeed, type UserChatbotProfile } from "@/hooks/use-cyber-data";
 
 type View = "auth" | "splash" | "signup" | "profile-setup" | "dashboard" | "safety" | "connect" | "belong" | "watch" | "edit-profile";
 
@@ -79,11 +79,14 @@ export default function Home() {
     mapClickHandlerRef.current?.(lat, lng);
   }, []);
 
-  // Prefetch AI data in background as soon as profile is ready — so Connect loads instantly
+  // Prefetch AI data in background as soon as profile is ready — so Connect/Belong load instantly
   const aiProfile = chatbotAnswers ? { ...chatbotAnswers, name: profile.name } : null;
   const aiLoc = location ? { lat: location.lat, lng: location.lng, displayName: location.displayName } : null;
   useAIMatches(aiProfile, aiLoc);
   useAIActivities(aiProfile, aiLoc);
+  useAIGroups(aiProfile, aiLoc);
+  useLocalEvents(aiProfile, aiLoc);
+  useAIFeed(aiLoc);
 
   const center: [number, number] = location
     ? [location.lat, location.lng]
@@ -214,7 +217,12 @@ export default function Home() {
         )}
 
         {view === "belong" && (
-          <Belong key="belong" onBack={() => setView("dashboard")} />
+          <Belong
+            key="belong"
+            onBack={() => setView("dashboard")}
+            userProfile={aiProfile}
+            userLocation={aiLoc}
+          />
         )}
 
         {view === "watch" && (
